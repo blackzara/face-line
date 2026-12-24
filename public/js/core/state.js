@@ -1,0 +1,90 @@
+import { ALL_PARTS, SVG_PART_DEFAULTS, createDefaultPhotoPartConfig } from '../config/parts-config.js';
+import { ENGRAVE_SLIDER } from '../config/sliders-config.js';
+
+export const state = {
+    // 현재 활성 탭 ('photo' | 'sketch' | 'engrave' | 'stamp') & 슬라이드 인덱스
+    currentTab: 'photo',
+    currentSlide: 0,
+
+    // 현재 선택된 보정 목록 ('all' | 'hair' | 'eyes' ...)
+    currentPart: 'all',
+
+    // 사진 탭 / 연필 스케치 탭 설정 및 부위 활성화 상태
+    photoPartConfigs: {},
+    photoPartEnabled: {},
+    partConfigs: {},
+    partEnabled: {},
+
+    // 각인용 SVG & 도장 설정
+    svgThresh: ENGRAVE_SLIDER.defaultValue,
+    engraveColor: '#000000',
+    stampColor: '#000000',
+    stampLayers: [],
+    stampInvert: false,
+    activeStampLayerId: null,
+    stampMeta: null,
+
+    // 이미지 버퍼 및 AI 모델 데이터
+    aiReady: false,
+    faceLandmarker: null,
+    hairSegmenter: null,
+    sourceCanvasSafe: null,
+    detectedFaces: null,
+    segMaskRaw: null,
+    segMaskW: 0,
+    segMaskH: 0,
+    aiRecommendedConfigs: null,
+    aiRecommendedThresh: 185,
+
+    // 픽셀 그레이스케일 버퍼 (연필 스케치 -> 각인 SVG -> 도장 단방향 파이프라인)
+    lastSketchGray: null,
+    engraveGray: null,
+    engraveInk: null,
+    stampGray: null,
+
+    // 지우개 상태 및 단계별 실행 취소 스택
+    eraserMode: false,
+    sketchEraserSize: 12,
+    stampEraserSize: 12,
+    sketchEraseHistory: [],
+    engraveEraseHistory: [],
+    stampEraseHistory: [],
+
+    // 마스크 캐시
+    cachedPartMasks: {},
+    cachedFgMask: null,
+    cachedMaskKey: '',
+
+    // 뷰어 줌/팬 및 물리 치수 단위
+    zoomScale: 1,
+    zoomPanX: 0,
+    zoomPanY: 0,
+    sizeUnitIdx: 0, // 0: px, 1: mm, 2: cm
+    lastDimPx: { w: 0, h: 0 }
+};
+
+export function invalidateImageCaches() {
+    state.cachedPartMasks = {};
+    state.cachedFgMask = null;
+    state.cachedMaskKey = '';
+}
+
+export function initSketchConfigs(useAi = false) {
+    const srcMap = (useAi && state.aiRecommendedConfigs) ? state.aiRecommendedConfigs : SVG_PART_DEFAULTS;
+    ALL_PARTS.forEach((p) => {
+        state.partConfigs[p] = { ...srcMap[p] };
+        state.partEnabled[p] = true;
+    });
+}
+
+export function initPhotoConfigs() {
+    ALL_PARTS.forEach((p) => {
+        state.photoPartConfigs[p] = createDefaultPhotoPartConfig();
+        state.photoPartEnabled[p] = true;
+    });
+}
+
+// 초기 실행 시 기본값 세팅
+initSketchConfigs(false);
+initPhotoConfigs();
+

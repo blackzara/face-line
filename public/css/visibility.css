@@ -1,0 +1,39 @@
+/* =========================================================
+   탭 및 설정 상태(data-* 속성) 기반 섹션 노출 제어 CSS
+   ========================================================= */
+
+/* 1. 보정 목록 영역 노출 여부 (tab-config.js의 showAdjustList와 연동) */
+.container[data-show-parts="false"] #partBarWrap {
+    display: none;
+}
+
+/* 2. 상단 슬라이더 캐러셀 영역 (사진, 연필 스케치 탭에서만 노출) */
+.container:not([data-tab="photo"]):not([data-tab="sketch"]) #dynamicCtrlWrap {
+    display: none;
+}
+
+/* 3. 각인용 SVG / 도장 공통 설정 박스 */
+.container:not([data-tab="engrave"]):not([data-tab="stamp"]) #svgSection {
+    display: none;
+}
+
+/* 도장 탭일 때는 상단 여백 제거 */
+.container[data-tab="stamp"] #svgSection {
+    margin-top: 0;
+}
+
+/* 각인용 SVG 전용 임계값 박스 */
+.container:not([data-tab="engrave"]) #svgThreshBox {
+    display: none;
+}
+
+/* 도장 전용 도형 추가 바 & 레이어 리스트 */
+.container:not([data-tab="stamp"]) #stampShapeBox,
+.container:not([data-tab="stamp"]) #stampLayerList {
+    display: none;
+}
+
+/* 4. 수동 지우개 툴 노출 제어 */
+.container[data-show-eraser="false"] #eraserSection {
+    display: none;
+}

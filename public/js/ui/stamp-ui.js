@@ -1,0 +1,326 @@
+import { state } from '../core/state.js';
+import { els } from '../core/dom.js';
+import { SHAPE_NAMES, STAMP_FONTS } from '../config/stamp-config.js';
+import { ensureImageStampLayer, renderStampPreview } from '../engines/stamp-engine.js';
+import { updateZoomBadge, updateDimensionDisplay, applyCanvasZoomTransform } from './viewport-ui.js';
+
+function createMicroSliderRow(labelTxt, min, max, val, unit, disabled, onChangeVal) {
+    const subLine = document.createElement('div');
+    subLine.className = 'stamp-sub-slider';
+
+    const lbl = document.createElement('span');
+    Object.assign(lbl.style, { fontSize: '0.75rem', fontWeight: '700', color: '#475569', whiteSpace: 'nowrap', minWidth: '34px' });
+    lbl.textContent = labelTxt;
+
+    const decBtn = document.createElement('button');
+    decBtn.type = 'button';
+    decBtn.className = 'step-tri-btn';
+    decBtn.textContent = '◀';
+    decBtn.disabled = disabled;
+
+    const rng = document.createElement('input');
+    rng.type = 'range';
+    rng.min = String(min);
+    rng.max = String(max);
+    rng.step = '1';
+    rng.value = String(val);
+    rng.disabled = disabled;
+    Object.assign(rng.style, { flex: '1', minWidth: '60px' });
+
+    const incBtn = document.createElement('button');
+    incBtn.type = 'button';
+    incBtn.className = 'step-tri-btn';
+    incBtn.textContent = '▶';
+    incBtn.disabled = disabled;
+
+    const valSp = document.createElement('span');
+    valSp.className = 'val';
+    Object.assign(valSp.style, { fontSize: '0.75rem', minWidth: '46px', textAlign: 'right', whiteSpace: 'nowrap' });
+    valSp.textContent = val + unit;
+
+    const applyVal = (next) => {
+        if (disabled) return;
+        const clamped = Math.max(min, Math.min(max, Math.round(next)));
+        rng.value = String(clamped);
+        valSp.textContent = clamped + unit;
+        onChangeVal(clamped);
+    };
+
+    ['mousedown', 'touchstart', 'pointerdown'].forEach((ev) => rng.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+    rng.addEventListener('input', () => applyVal(parseInt(rng.value, 10)));
+    decBtn.addEventListener('click', (e) => { e.stopPropagation(); applyVal(parseInt(rng.value, 10) - 1); });
+    incBtn.addEventListener('click', (e) => { e.stopPropagation(); applyVal(parseInt(rng.value, 10) + 1); });
+
+    subLine.append(lbl, decBtn, rng, incBtn, valSp);
+    return subLine;
+}
+
+export function selectStampLayer(layerId) {
+    if (!state.stampLayers.some((l) => l.id === layerId)) return;
+    state.activeStampLayerId = layerId;
+    renderStampLayerRows();
+    renderStampPreview(updateDimensionDisplay);
+    updateZoomBadge();
+}
+
+export function renderStampLayerRows() {
+    if (!els.stampLayerList) return;
+    ensureImageStampLayer();
+
+    if (state.currentSlide !== 3) {
+        els.stampLayerList.textContent = '';
+        return;
+    }
+    els.stampLayerList.textContent = '';
+
+    state.stampLayers.forEach((layer, idx) => {
+        const isSelected = (layer.id === state.activeStampLayerId);
+        const row = document.createElement('div');
+        row.className = 'stamp-layer-row' + (isSelected ? ' selected' : '');
+
+        row.addEventListener('click', (e) => {
+            if (e.target.closest('input, select, button, label')) return;
+            if (state.activeStampLayerId !== layer.id) selectStampLayer(layer.id);
+        });
+
+        const mainLine = document.createElement('div');
+        mainLine.className = 'stamp-layer-main';
+
+        const lockLabel = document.createElement('label');
+        Object.assign(lockLabel.style, {
+            display: 'inline-flex', alignItems: 'center', gap: '3px',
+            fontSize: '0.76rem', fontWeight: '700', color: '#334155',
+            whiteSpace: 'nowrap', cursor: 'pointer', flexShrink: '0'
+        });
+        const lockChk = document.createElement('input');
+        lockChk.type = 'checkbox';
+        lockChk.checked = Boolean(layer.locked);
+        lockChk.style.margin = '0';
+        const lockTxt = document.createElement('span');
+        lockTxt.textContent = '고정';
+        lockLabel.append(lockChk, lockTxt);
+
+        lockChk.addEventListener('change', () => {
+            layer.locked = lockChk.checked;
+            state.activeStampLayerId = layer.id;
+            renderStampLayerRows();
+            renderStampPreview(updateDimensionDisplay);
+            updateZoomBadge();
+        });
+
+        if (layer.type === 'image') {
+            const titleSpan = document.createElement('span');
+            Object.assign(titleSpan.style, { whiteSpace: 'nowrap', fontSize: '0.8rem', color: isSelected ? '#1d4ed8' : '#1e293b', flex: '1' });
+            titleSpan.textContent = `${idx + 1}. 이미지`;
+
+            const centerBtn = document.createElement('button');
+            centerBtn.type = 'button';
+            centerBtn.className = 'stamp-center-btn';
+            centerBtn.textContent = '중앙';
+            centerBtn.disabled = Boolean(layer.locked);
+            centerBtn.title = '배율은 유지하고 위치만 정중앙으로 이동';
+            centerBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (layer.locked) return;
+                layer.offX = 0;
+                layer.offY = 0;
+                state.zoomPanX = 0;
+                state.zoomPanY = 0;
+                applyCanvasZoomTransform();
+                renderStampPreview(updateDimensionDisplay);
+            });
+
+            mainLine.append(titleSpan, centerBtn, lockLabel);
+            row.appendChild(mainLine);
+
+            row.appendChild(createMicroSliderRow('크기', 10, 10000, layer.scalePct || 100, '%', Boolean(layer.locked), (v) => {
+                layer.scalePct = v;
+                renderStampPreview(updateDimensionDisplay);
+                updateZoomBadge();
+            }));
+
+        } else if (layer.type === 'text') {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'stamp-del-btn';
+            delBtn.title = '삭제';
+            delBtn.textContent = 'X';
+            delBtn.addEventListener('click', () => {
+                state.stampLayers.splice(idx, 1);
+                if (state.activeStampLayerId === layer.id) state.activeStampLayerId = state.stampLayers[0].id;
+                renderStampLayerRows();
+                renderStampPreview(updateDimensionDisplay);
+                updateZoomBadge();
+            });
+
+            const titleSpan = document.createElement('span');
+            Object.assign(titleSpan.style, { whiteSpace: 'nowrap', fontSize: '0.78rem', color: isSelected ? '#1d4ed8' : '#2563eb' });
+            titleSpan.textContent = `${idx + 1}.문구`;
+
+            const fontSel = document.createElement('select');
+            fontSel.className = 'stamp-select';
+            fontSel.disabled = Boolean(layer.locked);
+            Object.assign(fontSel.style, { padding: '3px 4px', fontSize: '0.75rem' });
+            const curFont = layer.fontFamily || STAMP_FONTS[0].value;
+            STAMP_FONTS.forEach((f) => {
+                const opt = document.createElement('option');
+                opt.value = f.value;
+                opt.textContent = f.label;
+                if (curFont === f.value) opt.selected = true;
+                fontSel.appendChild(opt);
+            });
+
+            const dirSel = document.createElement('select');
+            dirSel.className = 'stamp-select';
+            dirSel.disabled = Boolean(layer.locked);
+            Object.assign(dirSel.style, { padding: '3px 4px', fontSize: '0.75rem' });
+            [['horizontal', '가로'], ['vertical', '세로']].forEach(([v, label]) => {
+                const opt = document.createElement('option');
+                opt.value = v;
+                opt.textContent = label;
+                if ((layer.textDir || 'horizontal') === v) opt.selected = true;
+                dirSel.appendChild(opt);
+            });
+
+            const curveSel = document.createElement('select');
+            curveSel.className = 'stamp-select';
+            curveSel.disabled = Boolean(layer.locked);
+            Object.assign(curveSel.style, { padding: '3px 4px', fontSize: '0.75rem' });
+            [['straight', '반듯하게'], ['curved', '굴곡']].forEach(([v, label]) => {
+                const opt = document.createElement('option');
+                opt.value = v;
+                opt.textContent = label;
+                if (layer.textCurve === v) opt.selected = true;
+                curveSel.appendChild(opt);
+            });
+
+            const txtInp = document.createElement('input');
+            txtInp.type = 'text';
+            txtInp.className = 'stamp-text-input';
+            txtInp.placeholder = '문구 입력 (드래그 이동)';
+            txtInp.maxLength = 20;
+            txtInp.value = layer.text;
+            txtInp.disabled = Boolean(layer.locked);
+            Object.assign(txtInp.style, { flex: '1', minWidth: '75px', padding: '4px 7px', fontSize: '0.78rem' });
+
+            fontSel.addEventListener('change', () => { layer.fontFamily = fontSel.value; renderStampPreview(updateDimensionDisplay); });
+            dirSel.addEventListener('change', () => { layer.textDir = dirSel.value; renderStampPreview(updateDimensionDisplay); });
+            curveSel.addEventListener('change', () => { layer.textCurve = curveSel.value; renderStampPreview(updateDimensionDisplay); });
+            txtInp.addEventListener('input', () => { layer.text = txtInp.value; renderStampPreview(updateDimensionDisplay); });
+            txtInp.addEventListener('focus', () => { if (state.activeStampLayerId !== layer.id) selectStampLayer(layer.id); });
+
+            mainLine.append(titleSpan, fontSel, dirSel, curveSel, txtInp, lockLabel, delBtn);
+            row.appendChild(mainLine);
+
+            row.appendChild(createMicroSliderRow('크기', 8, 120, layer.fontPt || 24, 'pt', Boolean(layer.locked), (v) => {
+                layer.fontPt = v;
+                renderStampPreview(updateDimensionDisplay);
+            }));
+
+        } else {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'stamp-del-btn';
+            delBtn.title = '삭제';
+            delBtn.textContent = 'X';
+            delBtn.addEventListener('click', () => {
+                state.stampLayers.splice(idx, 1);
+                if (state.activeStampLayerId === layer.id) state.activeStampLayerId = state.stampLayers[0].id;
+                renderStampLayerRows();
+                renderStampPreview(updateDimensionDisplay);
+                updateZoomBadge();
+            });
+
+            const titleSpan = document.createElement('span');
+            Object.assign(titleSpan.style, { whiteSpace: 'nowrap', minWidth: '72px', fontSize: '0.8rem', color: isSelected ? '#1d4ed8' : '#1e293b' });
+            titleSpan.textContent = `${idx + 1}. ${SHAPE_NAMES[layer.shape] || layer.shape}`;
+
+            const thickLabel = document.createElement('span');
+            Object.assign(thickLabel.style, { whiteSpace: 'nowrap', fontSize: '0.76rem', color: '#475569' });
+            thickLabel.textContent = '굵기';
+
+            const thickVal = document.createElement('span');
+            thickVal.className = 'val';
+            Object.assign(thickVal.style, { whiteSpace: 'nowrap', fontSize: '0.76rem', minWidth: '30px', textAlign: 'right' });
+            thickVal.textContent = layer.thick + 'px';
+
+            const thickRng = document.createElement('input');
+            thickRng.type = 'range';
+            thickRng.min = '1';
+            thickRng.max = '25';
+            thickRng.step = '1';
+            thickRng.value = String(layer.thick);
+            thickRng.disabled = Boolean(layer.locked);
+            Object.assign(thickRng.style, { flex: '1', minWidth: '55px' });
+
+            ['mousedown', 'touchstart', 'pointerdown'].forEach((ev) => thickRng.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+            thickRng.addEventListener('input', () => {
+                layer.thick = parseInt(thickRng.value, 10);
+                thickVal.textContent = layer.thick + 'px';
+                renderStampPreview(updateDimensionDisplay);
+            });
+
+            mainLine.append(titleSpan, thickLabel, thickVal, thickRng, lockLabel, delBtn);
+            row.appendChild(mainLine);
+
+            row.appendChild(createMicroSliderRow('크기', 10, 10000, layer.size || 95, '%', Boolean(layer.locked), (v) => {
+                layer.size = v;
+                renderStampPreview(updateDimensionDisplay);
+                updateZoomBadge();
+            }));
+        }
+
+        if (layer.locked) {
+            row.querySelectorAll('input:not([type="checkbox"]), select, button:not(.stamp-del-btn)').forEach((el) => {
+                el.style.opacity = '0.5';
+            });
+        }
+        els.stampLayerList.appendChild(row);
+    });
+}
+
+export function initStampUIEvents() {
+    els.stampInvertBtn.addEventListener('click', () => {
+        state.stampInvert = !state.stampInvert;
+        els.stampInvertBtn.classList.toggle('active', state.stampInvert);
+        renderStampPreview(updateDimensionDisplay);
+    });
+
+    els.addStampLayerBtn.addEventListener('click', () => {
+        ensureImageStampLayer();
+        const shape = els.stampShapeSelect.value;
+        const newId = Date.now() + Math.random();
+
+        if (shape === 'text') {
+            const textCount = state.stampLayers.filter((l) => l.type === 'text').length;
+            state.stampLayers.push({
+                id: newId,
+                type: 'text',
+                text: '',
+                fontFamily: STAMP_FONTS[0].value,
+                textDir: 'horizontal',
+                textCurve: 'curved',
+                fontPt: 24,
+                offX: 0,
+                offY: textCount === 0 ? 150 : -150,
+                locked: false
+            });
+        } else {
+            const borderLayers = state.stampLayers.filter((l) => l.type === 'border');
+            const defaultSize = borderLayers.length === 0 ? 95 : Math.max(35, borderLayers[borderLayers.length - 1].size - 12);
+            const defaultThick = borderLayers.length === 0 ? 6 : 3;
+            state.stampLayers.push({
+                id: newId,
+                type: 'border',
+                shape,
+                size: defaultSize,
+                thick: defaultThick,
+                locked: false
+            });
+        }
+        state.activeStampLayerId = newId;
+        renderStampLayerRows();
+        renderStampPreview(updateDimensionDisplay);
+        updateZoomBadge();
+    });
+}

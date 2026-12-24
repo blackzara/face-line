@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>사진 → AI 얼굴 부위별 연필 스케치 & 각인용 SVG / 도장 변환기</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/viewer.css" />
+    <link rel="stylesheet" href="css/controls.css" />
+    <link rel="stylesheet" href="css/visibility.css" />
+</head>
+
+<body>
+    <!-- data-tab, data-part, data-show-parts, data-show-eraser 속성으로 하위 UI 노출을 CSS가 자동 제어 -->
+    <div class="container" id="appContainer" data-tab="engrave" data-part="all" data-show-parts="false" data-show-eraser="true">
+        
+        <!-- ==========================================
+             1. 상단 패널: 파일 업로드, 탭 전환, 4단계 캔버스 뷰어
+             ========================================== -->
+        <div class="panel">
+            <div class="slide-header">
+                <div class="upload-left">
+                    <label class="file-upload-btn disabled" id="fileUploadLabel">
+                        <span id="fileUploadText">AI 로딩중...</span>
+                        <input type="file" id="imageInput" accept="image/*" disabled />
+                    </label>
+                    <label class="bg-remove-chip" id="bgRemoveLabel">
+                        <input type="checkbox" id="bgRemoveChk" />
+                        <span>배경 삭제</span>
+                    </label>
+                </div>
+                <div class="slide-tabs">
+                    <button type="button" class="slide-tab" data-tab="photo" data-idx="0">사진</button>
+                    <button type="button" class="slide-tab" data-tab="sketch" data-idx="1">연필 스케치</button>
+                    <button type="button" class="slide-tab active" data-tab="engrave" data-idx="2">각인용 SVG</button>
+                    <button type="button" class="slide-tab" data-tab="stamp" data-idx="3">도장</button>
+                </div>
+            </div>
+
+            <div class="slider-viewport" id="sliderViewport">
+                <div class="slider-track" id="sliderTrack">
+                    <div class="slide-item">
+                        <div class="canvas-wrap engrave-bg"><canvas id="origCanvas"></canvas></div>
+                    </div>
+                    <div class="slide-item">
+                        <div class="canvas-wrap engrave-bg"><canvas id="sketchCanvas"></canvas></div>
+                    </div>
+                    <div class="slide-item">
+                        <div class="canvas-wrap engrave-bg"><canvas id="engraveCanvas"></canvas></div>
+                    </div>
+                    <div class="slide-item">
+                        <div class="canvas-wrap engrave-bg"><canvas id="stampCanvas"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slide-dots-row">
+                <div class="slide-dots">
+                    <button type="button" class="dot" data-tab="photo" data-idx="0"></button>
+                    <button type="button" class="dot" data-tab="sketch" data-idx="1"></button>
+                    <button type="button" class="dot active" data-tab="engrave" data-idx="2"></button>
+                    <button type="button" class="dot" data-tab="stamp" data-idx="3"></button>
+                </div>
+                <div class="zoom-status-box">
+                    <button type="button" class="unit-toggle-btn" id="unitToggleBtn" title="단위 전환 (px → mm → cm)">px</button>
+                    <div class="dim-box" id="dimBox">
+                        <input type="text" class="dim-input" id="dimWInput" maxlength="4" value="0" aria-label="가로 크기" />
+                        <span>×</span>
+                        <input type="text" class="dim-input" id="dimHInput" maxlength="4" value="0" aria-label="세로 크기" />
+                    </div>
+                    <!-- 기존 <span class="zoom-badge" id="zoomPctText">100%</span> 를 아래로 교체 -->
+                    <input type="text" class="zoom-badge" id="zoomPctText" maxlength="6" value="100%" aria-label="배율 입력" />
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             2. 하단 패널: 보정 목록, 동적 제어 슬라이더, 도장/지우개, 내보내기
+             ========================================== -->
+        <div class="panel" style="margin-bottom:0;">
+            
+            <!-- ① 보정 목록 선택 영역 (tab-config.js의 showAdjustList로 노출 제어) -->
+            <div class="part-wrap" id="partBarWrap">
+                <div class="nav-row">
+                    <button type="button" class="nav-tri-btn" id="partPrevBtn" aria-label="이전 보정 목록">◀</button>
+                    <div class="part-bar" id="partBar">
+                        <div class="part-page">
+                            <div class="part-chip active" data-part="all"><input type="checkbox" checked disabled><span>전체(기본)</span></div>
+                            <div class="part-chip" data-part="hair"><input type="checkbox" class="part-enable" data-part="hair" checked><span>머리</span></div>
+                            <div class="part-chip" data-part="eyebrows"><input type="checkbox" class="part-enable" data-part="eyebrows" checked><span>눈썹</span></div>
+                            <div class="part-chip" data-part="eyes"><input type="checkbox" class="part-enable" data-part="eyes" checked><span>눈</span></div>
+                        </div>
+                        <div class="part-page">
+                            <div class="part-chip" data-part="nose"><input type="checkbox" class="part-enable" data-part="nose" checked><span>코</span></div>
+                            <div class="part-chip" data-part="mouth"><input type="checkbox" class="part-enable" data-part="mouth" checked><span>입</span></div>
+                            <div class="part-chip" data-part="ears"><input type="checkbox" class="part-enable" data-part="ears" checked><span>귀</span></div>
+                            <div class="part-chip" data-part="cheeks"><input type="checkbox" class="part-enable" data-part="cheeks" checked><span>볼</span></div>
+                        </div>
+                        <div class="part-page">
+                            <div class="part-chip" data-part="chin"><input type="checkbox" class="part-enable" data-part="chin" checked><span>턱</span></div>
+                            <div class="part-chip" data-part="neck"><input type="checkbox" class="part-enable" data-part="neck" checked><span>목</span></div>
+                            <div class="part-chip" data-part="forehead"><input type="checkbox" class="part-enable" data-part="forehead" checked><span>이마</span></div>
+                        </div>
+                    </div>
+                    <button type="button" class="nav-tri-btn" id="partNextBtn" aria-label="다음 보정 목록">▶</button>
+                </div>
+                <div class="mini-dots" id="partDots"></div>
+            </div>
+
+            <!-- ② 동적 제어 슬라이더 영역 (sliders-config.js 배열을 기반으로 자동 렌더링) -->
+            <div class="ctrl-wrap" id="dynamicCtrlWrap">
+                <div class="nav-row">
+                    <button type="button" class="nav-tri-btn" id="ctrlPrevBtn" aria-label="이전 제어">◀</button>
+                    <div class="controls-slider" id="controlsSlider"></div>
+                    <button type="button" class="nav-tri-btn" id="ctrlNextBtn" aria-label="다음 제어">▶</button>
+                </div>
+                <div class="mini-dots" id="ctrlDots"></div>
+            </div>
+
+            <!-- ③ 각인용 SVG / 도장 설정 및 공통 색상 팔레트 -->
+            <div class="svg-section" id="svgSection">
+                <div class="svg-top-row">
+                    <!-- 각인용 SVG 선 추출 기준 슬라이더 (동적 생성 대상) -->
+                    <div class="svg-slider-box" id="svgThreshBox"></div>
+
+                    <!-- 도장 도형 및 문구 추가 바 -->
+                    <div class="svg-slider-box" id="stampShapeBox" style="flex: 1 1 300px;">
+                        <div class="stamp-add-bar">
+                            <select id="stampShapeSelect" class="stamp-select" style="flex:1; min-width:115px;">
+                                <option value="text">문구</option>
+                                <option value="circle" selected>원형</option>
+                                <option value="ovalH">타원형 (가로)</option>
+                                <option value="ovalV">타원형 (세로)</option>
+                                <option value="rect">사각형</option>
+                                <option value="roundRect">둥근 사각형</option>
+                                <option value="diamond">마름모</option>
+                                <option value="hexagon">육각형</option>
+                                <option value="octagon">팔각형</option>
+                                <option value="cloud">구름형</option>
+                                <option value="star">별</option>
+                                <option value="badge">톱니배지</option>
+                                <option value="flower">꽃잎형</option>
+                                <option value="ticket">티켓형</option>
+                                <option value="heart">하트</option>
+                                <option value="shield">방패형</option>
+                            </select>
+                            <button type="button" class="btn-add-stamp" id="addStampLayerBtn">+ 추가</button>
+                            <button type="button" class="stamp-chip" id="stampInvertBtn">음각</button>
+                        </div>
+                    </div>
+
+                    <!-- 공통 잉크/인주 색상 팔레트 (빨·주·노·초·파·남·보 7색) -->
+                    <div class="svg-color-box">
+                        <span style="font-size:12px;font-weight:700;color:#334155;">색상:</span>
+                        <button type="button" class="swatch-btn" data-col="#ef4444" style="background:#ef4444;" title="빨강"></button>
+                        <button type="button" class="swatch-btn" data-col="#f97316" style="background:#f97316;" title="주황"></button>
+                        <button type="button" class="swatch-btn" data-col="#eab308" style="background:#eab308;" title="노랑"></button>
+                        <button type="button" class="swatch-btn" data-col="#22c55e" style="background:#22c55e;" title="초록"></button>
+                        <button type="button" class="swatch-btn" data-col="#2563eb" style="background:#2563eb;" title="파랑"></button>
+                        <button type="button" class="swatch-btn" data-col="#1e3a8a" style="background:#1e3a8a;" title="남색"></button>
+                        <button type="button" class="swatch-btn" data-col="#7c3aed" style="background:#7c3aed;" title="보라"></button>
+                        <input type="color" id="svgColorPicker" value="#000000" />
+                        <span id="svgColorHex" style="font-size:12px;font-weight:700;color:#475569;">#000000</span>
+                    </div>
+                </div>
+
+                <!-- 도장 레이어 동적 목록 영역 -->
+                <div class="stamp-layer-list" id="stampLayerList"></div>
+            </div>
+
+            <!-- ④ 수동 지우개 툴 영역 -->
+            <div class="eraser-section" id="eraserSection">
+                <div class="eraser-box">
+                    <button type="button" class="eraser-toggle-btn" id="eraserToggleBtn">지우개</button>
+                    <span style="font-size:12px;font-weight:700;color:#334155;white-space:nowrap;">크기:</span>
+                    <div class="range-step-row" style="flex:1; min-width:100px;">
+                        <button type="button" class="step-tri-btn" data-target="eraserSizeRange" data-dir="-1" aria-label="감소">◀</button>
+                        <input type="range" id="eraserSizeRange" min="1" max="50" step="1" value="12" />
+                        <button type="button" class="step-tri-btn" data-target="eraserSizeRange" data-dir="1" aria-label="증가">▶</button>
+                    </div>
+                    <span class="val" id="eraserSizeVal" style="font-size:12px;white-space:nowrap;">12px</span>
+                    <button type="button" class="eraser-undo-btn" id="eraserUndoBtn">되돌리기</button>
+                </div>
+            </div>
+
+            <!-- ⑤ 하단 액션 및 내보내기 버튼 바 -->
+            <div class="bottom-bar">
+                <div class="download-bar">
+                    <button type="button" class="btn" id="aiOptimizeBtn">AI 최적화</button>
+                    <button type="button" class="btn" id="resetBtn">기본값</button>
+                    <button type="button" class="btn" id="saveWhitePng">흰 배경 PNG</button>
+                    <button type="button" class="btn" id="saveTransPng">투명 PNG</button>
+                    <button type="button" class="btn" id="saveEngraveSvg">각인용 SVG</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 메인 애플리케이션 모듈 진입점 -->
+    <script type="module" src="js/main.js"></script>
+</body>
+
+</html>

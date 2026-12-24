@@ -1,0 +1,367 @@
+import { state } from '../core/state.js';
+import { els } from '../core/dom.js';
+import { STAMP_FONTS } from '../config/stamp-config.js';
+
+export const getImageStampLayer = () => state.stampLayers.find((l) => l.type === 'image') || null;
+export const getActiveStampLayer = () => state.stampLayers.find((l) => l.id === state.activeStampLayerId) || null;
+
+export function ensureImageStampLayer() {
+    let imgLayer = getImageStampLayer();
+    if (!imgLayer) {
+        imgLayer = {
+            id: 'stamp-image-layer',
+            type: 'image',
+            scalePct: 100,
+            offX: 0,
+            offY: 0,
+            locked: false
+        };
+        state.stampLayers.unshift(imgLayer);
+        state.activeStampLayerId = imgLayer.id;
+    } else {
+        const idx = state.stampLayers.indexOf(imgLayer);
+        if (idx > 0) {
+            state.stampLayers.splice(idx, 1);
+            state.stampLayers.unshift(imgLayer);
+        }
+        if (!state.activeStampLayerId || !state.stampLayers.some((l) => l.id === state.activeStampLayerId)) {
+            state.activeStampLayerId = imgLayer.id;
+        }
+    }
+    return imgLayer;
+}
+
+export function buildStampPath(ctx, shape, cx, cy, rx, ry, inset) {
+    const irx = Math.max(8, rx - inset);
+    const iry = Math.max(8, ry - inset);
+    const x = cx - irx, y = cy - iry, w = irx * 2, h = iry * 2;
+    ctx.beginPath();
+
+    if (shape === 'circle' || shape === 'ovalH' || shape === 'ovalV') {
+        ctx.ellipse(cx, cy, irx, iry, 0, 0, Math.PI * 2);
+    } else if (shape === 'rect') {
+        ctx.rect(x, y, w, h);
+    } else if (shape === 'roundRect') {
+        ctx.roundRect(x, y, w, h, Math.min(irx, iry) * 0.25);
+    } else if (shape === 'diamond') {
+        ctx.moveTo(cx, y); ctx.lineTo(x + w, cy); ctx.lineTo(cx, y + h); ctx.lineTo(x, cy); ctx.closePath();
+    } else if (shape === 'hexagon') {
+        for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI / 3) * i - Math.PI / 2;
+            const px = cx + irx * Math.cos(ang), py = cy + iry * Math.sin(ang);
+            i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+    } else if (shape === 'octagon') {
+        const cut = Math.min(irx, iry) * 0.36;
+        ctx.moveTo(x + cut, y); ctx.lineTo(x + w - cut, y); ctx.lineTo(x + w, y + cut); ctx.lineTo(x + w, y + h - cut);
+        ctx.lineTo(x + w - cut, y + h); ctx.lineTo(x + cut, y + h); ctx.lineTo(x, y + h - cut); ctx.lineTo(x, y + cut);
+        ctx.closePath();
+    } else if (shape === 'cloud') {
+        const rCorner = Math.min(irx, iry) * 0.28, sx = irx - rCorner, sy = iry - rCorner;
+        ctx.moveTo(cx - sx, cy - iry); ctx.lineTo(cx + sx, cy - iry);
+        ctx.arc(cx + sx, cy - sy, rCorner, -Math.PI / 2, Math.PI / 2); ctx.lineTo(cx + irx, cy + sy);
+        ctx.arc(cx + sx, cy + sy, rCorner, 0, Math.PI); ctx.lineTo(cx - sx, cy + iry);
+        ctx.arc(cx - sx, cy + sy, rCorner, Math.PI / 2, Math.PI * 1.5); ctx.lineTo(cx - irx, cy - sy);
+        ctx.arc(cx - sx, cy - sy, rCorner, Math.PI, Math.PI * 2);
+        ctx.closePath();
+    } else if (shape === 'star') {
+        for (let i = 0; i < 10; i++) {
+            const radRatio = (i % 2 === 0) ? 1.0 : 0.44;
+            const ang = (Math.PI / 5) * i - Math.PI / 2;
+            const px = cx + irx * radRatio * Math.cos(ang), py = cy + iry * radRatio * Math.sin(ang);
+            i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+    } else if (shape === 'badge') {
+        for (let i = 0; i < 48; i++) {
+            const radRatio = (i % 2 === 0) ? 1.0 : 0.91;
+            const ang = (Math.PI / 24) * i - Math.PI / 2;
+            const px = cx + irx * radRatio * Math.cos(ang), py = cy + iry * radRatio * Math.sin(ang);
+            i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+    } else if (shape === 'flower') {
+        for (let i = 0; i <= 100; i++) {
+            const ang = (Math.PI * 2 * i) / 100 - Math.PI / 2;
+            const wave = 0.80 + 0.20 * Math.cos(5 * (ang + Math.PI / 2));
+            const px = cx + irx * wave * Math.cos(ang), py = cy + iry * wave * Math.sin(ang);
+            i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+    } else if (shape === 'ticket') {
+        const notch = Math.min(irx, iry) * 0.24;
+        ctx.moveTo(x + notch, y); ctx.lineTo(x + w - notch, y); ctx.arc(x + w, y, notch, Math.PI, Math.PI / 2, true);
+        ctx.lineTo(x + w, y + h - notch); ctx.arc(x + w, y + h, notch, -Math.PI / 2, Math.PI, true);
+        ctx.lineTo(x + notch, y + h); ctx.arc(x, y + h, notch, 0, -Math.PI / 2, true);
+        ctx.lineTo(x, y + notch); ctx.arc(x, y, notch, Math.PI / 2, 0, true);
+        ctx.closePath();
+    } else if (shape === 'heart') {
+        ctx.moveTo(cx, y + h);
+        ctx.bezierCurveTo(x - w * 0.05, y + h * 0.65, x, y + h * 0.05, cx, y + h * 0.28);
+        ctx.bezierCurveTo(x + w, y + h * 0.05, x + w * 1.05, y + h * 0.65, cx, y + h);
+        ctx.closePath();
+    } else if (shape === 'shield') {
+        ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h * 0.55);
+        ctx.quadraticCurveTo(x + w, y + h * 0.85, cx, y + h);
+        ctx.quadraticCurveTo(x, y + h * 0.85, x, y + h * 0.55);
+        ctx.closePath();
+    }
+}
+
+function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFamily, maxArcAngle) {
+    const chars = Array.from(txt);
+    if (!chars.length) return;
+    const limitAngle = maxArcAngle || (Math.PI * 1.45);
+    let useFont = fontSize;
+    ctx.font = '900 ' + useFont + 'px ' + fontFamily;
+
+    let charWidths = chars.map((ch) => Math.max(useFont * 0.65, ctx.measureText(ch).width * 1.06));
+    let totalArcLen = charWidths.reduce((a, b) => a + b, 0);
+    const avgR = Math.max(20, (rx + ry) * 0.5);
+
+    if (totalArcLen / avgR > limitAngle) {
+        useFont = Math.max(10, Math.floor(useFont * (limitAngle / (totalArcLen / avgR))));
+        ctx.font = '900 ' + useFont + 'px ' + fontFamily;
+        charWidths = chars.map((ch) => Math.max(useFont * 0.65, ctx.measureText(ch).width * 1.06));
+        totalArcLen = charWidths.reduce((a, b) => a + b, 0);
+    }
+
+    const totalAngle = Math.min(limitAngle, totalArcLen / avgR);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    let centerAngle = Math.PI / 2, clockwise = false;
+    if (textPos === 'top') { centerAngle = -Math.PI / 2; clockwise = true; }
+    else if (textPos === 'left') { centerAngle = Math.PI; clockwise = false; }
+    else if (textPos === 'right') { centerAngle = 0; clockwise = true; }
+
+    let accAngle = -totalAngle / 2;
+    chars.forEach((ch, idx) => {
+        const stepAngle = (charWidths[idx] / Math.max(1, totalArcLen)) * totalAngle;
+        const midOffset = accAngle + stepAngle / 2;
+        accAngle += stepAngle;
+        const theta = clockwise ? (centerAngle + midOffset) : (centerAngle - midOffset);
+        const rot = (textPos === 'bottom' || textPos === 'left') ? (theta - Math.PI / 2) : (theta + Math.PI / 2);
+
+        ctx.save();
+        ctx.translate(cx + rx * Math.cos(theta), cy + ry * Math.sin(theta));
+        ctx.rotate(rot);
+        ctx.fillText(ch, 0, 0);
+        ctx.restore();
+    });
+}
+
+export function renderStampPreview(onDimensionUpdate = null) {
+    if (!els.stampCanvas) return;
+    const imgLayer = ensureImageStampLayer();
+    const hasImage = Boolean(state.stampGray && els.engraveCanvas.width > 0);
+    const activeColor = state.stampColor;
+
+    const baseW = hasImage ? els.engraveCanvas.width : 500;
+    const baseH = hasImage ? els.engraveCanvas.height : 500;
+    const rectW = els.stampCanvas.clientWidth || (els.sliderViewport ? els.sliderViewport.clientWidth : 800);
+    const rectH = els.stampCanvas.clientHeight || Math.max(280, Math.round(window.innerHeight * 0.56));
+    const realAspect = Math.max(0.5, rectW / Math.max(1, rectH));
+
+    const sh = Math.max(baseH, 600);
+    const sw = Math.round(sh * realAspect);
+    els.stampCanvas.width = sw;
+    els.stampCanvas.height = sh;
+
+    const side = Math.min(sw, sh), cx = sw / 2, cy = sh / 2;
+    const ctx = els.stampCanvas.getContext('2d');
+    ctx.clearRect(0, 0, sw, sh);
+
+    const getLayerGeom = (l) => {
+        const pct = (l.size || 95) / 100;
+        const maxR = Math.max(20, (side / 2) - (l.thick || 6) - 12);
+        let rx = maxR * pct, ry = maxR * pct;
+        if (l.shape === 'ovalH') ry *= 0.72;
+        else if (l.shape === 'ovalV') rx *= 0.72;
+        return { rx, ry, cx, cy };
+    };
+
+    const borderLayers = state.stampLayers.filter((l) => l.type === 'border');
+    const textLayers = state.stampLayers.filter((l) => l.type === 'text' && (l.text || '').trim());
+    const sortedBySize = borderLayers.slice().sort((a, b) => b.size - a.size);
+    const outerLayer = sortedBySize[0] || null;
+    const outerG = outerLayer ? getLayerGeom(outerLayer) : { rx: (side / 2) * 0.92, ry: (side / 2) * 0.92, cx, cy };
+
+    if (outerLayer && state.stampInvert) {
+        ctx.save();
+        buildStampPath(ctx, outerLayer.shape, outerG.cx, outerG.cy, outerG.rx, outerG.ry, 0);
+        ctx.clip();
+        ctx.fillStyle = activeColor;
+        ctx.fillRect(0, 0, sw, sh);
+        ctx.restore();
+    }
+
+    const useWhiteInk = Boolean(outerLayer && state.stampInvert);
+
+    const drawStampImage = () => {
+        if (!hasImage) { state.stampMeta = null; return; }
+        const inkCanvas = document.createElement('canvas');
+        inkCanvas.width = baseW;
+        inkCanvas.height = baseH;
+        const iCtx = inkCanvas.getContext('2d');
+        const iImg = iCtx.createImageData(baseW, baseH);
+
+        const rCol = useWhiteInk ? 255 : parseInt(activeColor.slice(1, 3), 16);
+        const gCol = useWhiteInk ? 255 : parseInt(activeColor.slice(3, 5), 16);
+        const bCol = useWhiteInk ? 255 : parseInt(activeColor.slice(5, 7), 16);
+
+        let inkMinX = baseW, inkMaxX = 0, inkMinY = baseH, inkMaxY = 0, hasInk = false;
+        for (let y = 0; y < baseH; y++) {
+            for (let x = 0; x < baseW; x++) {
+                const i = y * baseW + x;
+                if (state.stampGray[i] === 0) {
+                    const idx = i * 4;
+                    iImg.data[idx] = rCol;
+                    iImg.data[idx + 1] = gCol;
+                    iImg.data[idx + 2] = bCol;
+                    iImg.data[idx + 3] = 255;
+                    if (x < inkMinX) inkMinX = x;
+                    if (x > inkMaxX) inkMaxX = x;
+                    if (y < inkMinY) inkMinY = y;
+                    if (y > inkMaxY) inkMaxY = y;
+                    hasInk = true;
+                }
+            }
+        }
+        iCtx.putImageData(iImg, 0, 0);
+
+        const imgScale = (imgLayer.scalePct || 100) / 100;
+        const lockedBorders = borderLayers.filter((l) => l.locked).sort((a, b) => a.size - b.size);
+        const lockedLayer = lockedBorders[0] || null;
+        const clipG = lockedLayer ? getLayerGeom(lockedLayer) : outerG;
+        const baseArea = side * 0.72;
+
+        let fitRatio = 1.0, drawW = baseW, drawH = baseH, drawX = 0, drawY = 0, inkVisibleW = baseW, inkVisibleH = baseH;
+        const boundW = lockedLayer ? clipG.rx * 2 : sw;
+        const boundH = lockedLayer ? clipG.ry * 2 : sh;
+
+        if (hasInk) {
+            const inkW = Math.max(10, inkMaxX - inkMinX + 1);
+            const inkH = Math.max(10, inkMaxY - inkMinY + 1);
+            const inkCenterX = (inkMinX + inkMaxX) / 2;
+            const inkCenterY = (inkMinY + inkMaxY) / 2;
+            fitRatio = Math.min(baseArea / inkW, baseArea / inkH) * imgScale;
+            drawW = baseW * fitRatio;
+            drawH = baseH * fitRatio;
+
+            inkVisibleW = inkW * fitRatio;
+            inkVisibleH = inkH * fitRatio;
+
+            // 화면보다 작으면 좌우는 중앙(0) 고정 & 상하만 경계 내 이동 / 화면보다 크면 커진 크기만큼 좌우·상하 자유 이동
+            const maxOffX = inkVisibleW > boundW ? (inkVisibleW - boundW) * 0.5 : 0;
+            const maxOffY = Math.abs(boundH - inkVisibleH) * 0.5;
+            imgLayer.offX = Math.max(-maxOffX, Math.min(maxOffX, imgLayer.offX || 0));
+            imgLayer.offY = Math.max(-maxOffY, Math.min(maxOffY, imgLayer.offY || 0));
+
+            drawX = cx - inkCenterX * fitRatio + imgLayer.offX;
+            drawY = cy - inkCenterY * fitRatio + imgLayer.offY;
+
+        } else {
+            fitRatio = Math.min(baseArea / baseW, baseArea / baseH) * imgScale;
+            drawW = baseW * fitRatio;
+            drawH = baseH * fitRatio;
+            inkVisibleW = drawW;
+            inkVisibleH = drawH;
+
+            if (inkVisibleW <= boundW) imgLayer.offX = 0;
+            if (inkVisibleH <= boundH) imgLayer.offY = 0;
+
+            drawX = cx - drawW / 2 + (imgLayer.offX || 0);
+            drawY = cy - drawH / 2 + (imgLayer.offY || 0);
+        }
+
+        state.stampMeta = { dx: drawX, dy: drawY, dw: drawW, dh: drawH, visibleW: inkVisibleW };
+        ctx.save();
+        if (lockedLayer) {
+            buildStampPath(ctx, lockedLayer.shape, clipG.cx, clipG.cy, clipG.rx, clipG.ry, lockedLayer.thick * 0.5);
+            ctx.clip();
+        }
+        ctx.drawImage(inkCanvas, drawX, drawY, drawW, drawH);
+        ctx.restore();
+    };
+
+    const drawStampTexts = () => {
+        if (!textLayers.length) return;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        textLayers.forEach((tLayer) => {
+            const txt = tLayer.text.trim();
+            const tx = cx + (tLayer.offX || 0);
+            const ty = cy + (tLayer.offY || 0);
+            const fontPt = tLayer.fontPt || 24;
+            const fSize = Math.max(8, Math.round(fontPt * (4 / 3) * (side / 500)));
+            const isVert = (tLayer.textDir === 'vertical');
+            const layerFont = tLayer.fontFamily || STAMP_FONTS[0].value;
+
+            let nearestDir = isVert ? (tx < cx ? 'left' : 'right') : (ty < cy ? 'top' : 'bottom');
+            let nearestGeom = outerG;
+            let minEdgeDist = Infinity;
+
+            borderLayers.forEach((bLayer) => {
+                const g = getLayerGeom(bLayer);
+                const candidateEdges = isVert
+                    ? [{ dir: 'left', x: g.cx - g.rx, y: g.cy }, { dir: 'right', x: g.cx + g.rx, y: g.cy }]
+                    : [{ dir: 'top', x: g.cx, y: g.cy - g.ry }, { dir: 'bottom', x: g.cx, y: g.cy + g.ry }];
+                candidateEdges.forEach((ed) => {
+                    const d = Math.hypot(tx - ed.x, ty - ed.y);
+                    if (d < minEdgeDist) {
+                        minEdgeDist = d;
+                        nearestDir = ed.dir;
+                        nearestGeom = g;
+                    }
+                });
+            });
+
+            const normDist = Math.hypot((tx - outerG.cx) / Math.max(1, outerG.rx), (ty - outerG.cy) / Math.max(1, outerG.ry));
+            ctx.fillStyle = (useWhiteInk && normDist <= 1.0) ? '#ffffff' : activeColor;
+
+            if (tLayer.textCurve === 'curved') {
+                const dx = tx - nearestGeom.cx, dy = ty - nearestGeom.cy;
+                const aspect = nearestGeom.ry / Math.max(1, nearestGeom.rx);
+                const effRx = Math.max(24, Math.hypot(dx, dy / Math.max(0.2, aspect)));
+                const effRy = Math.max(24, effRx * aspect);
+                drawCurvedStampText(ctx, txt, nearestDir, nearestGeom.cx, nearestGeom.cy, effRx, effRy, fSize, layerFont, Math.PI * 1.35);
+            } else {
+                ctx.font = '900 ' + fSize + 'px ' + layerFont;
+                if (isVert) {
+                    const chars = Array.from(txt);
+                    const lineH = fSize * 1.12;
+                    const startY = ty - (lineH * chars.length) / 2 + lineH / 2;
+                    chars.forEach((ch, i) => ctx.fillText(ch, tx, startY + i * lineH));
+                } else {
+                    ctx.fillText(txt, tx, ty, sw - 16);
+                }
+            }
+        });
+    };
+
+    const drawStampBorders = () => {
+        borderLayers.forEach((layer) => {
+            const g = getLayerGeom(layer);
+            ctx.save();
+            ctx.strokeStyle = activeColor;
+            ctx.lineWidth = layer.thick;
+            buildStampPath(ctx, layer.shape, g.cx, g.cy, g.rx, g.ry, layer.thick / 2);
+            ctx.stroke();
+            ctx.restore();
+        });
+    };
+
+    const activeLayer = getActiveStampLayer();
+    if (activeLayer && activeLayer.type === 'image') {
+        drawStampTexts(); drawStampBorders(); drawStampImage();
+    } else if (activeLayer && activeLayer.type === 'text') {
+        drawStampImage(); drawStampBorders(); drawStampTexts();
+    } else {
+        drawStampImage(); drawStampTexts(); drawStampBorders();
+    }
+
+    if (onDimensionUpdate) onDimensionUpdate();
+}
