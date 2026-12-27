@@ -82,6 +82,8 @@ function exportSvg(svg, source, paper, filename) {
 }
 
 function getExportCanvas() {
+    syncPendingSketchIfNeeded(undefined, state.currentTab !== 'photo');
+    if (state.currentTab === 'engrave' || state.currentTab === 'stamp') syncPendingEngravePreview();
     if (state.currentTab === 'photo') return state.sourceCanvasSafe ? els.origCanvas : null;
     if (!state.lastSketchGray && !canSaveStampAlone()) return null;
     if (state.currentTab === 'stamp') return createStampExportCanvas();
@@ -131,7 +133,6 @@ export function initExportEvents() {
     async function exportPng(whiteBackground) {
         const filenames = PNG_NAMES[state.currentTab];
         if (!filenames) return;
-        syncPendingEngravePreview();
         const source = getExportCanvas();
         if (!source) return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
         const filename = filenames[whiteBackground ? 0 : 1];
@@ -172,8 +173,6 @@ export function initExportEvents() {
     });
     els.saveEngraveSvg.addEventListener('click', () => {
         setTimeout(() => {
-            syncPendingSketchIfNeeded();
-            syncPendingEngravePreview();
             const canvas = getExportCanvas();
             if (!canvas) {
                 return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
@@ -204,7 +203,6 @@ export function initExportEvents() {
 
     window.addEventListener('beforeprint', () => {
         clearPrintSheet();
-        syncPendingEngravePreview();
         const source = getExportCanvas();
         if (!source) return;
         const paper = selectedPaper(source, true);

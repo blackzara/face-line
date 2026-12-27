@@ -15,7 +15,7 @@ function quantile(values, fraction) {
     return values[Math.floor((values.length - 1) * fraction)];
 }
 
-function refineEye(ink, original, width, height, face, eye, toPixel, excluded, erased) {
+function visitEyePixels(width, height, face, eye, toPixel, visit) {
     const required = [...eye.poly, eye.irisCenter, ...eye.irisEdges];
     if (required.some((i) => !Number.isFinite(face[i]?.x) || !Number.isFinite(face[i]?.y))) return;
     const polygon = eye.poly.map((i) => toPixel(face[i]));
@@ -42,24 +42,30 @@ function refineEye(ink, original, width, height, face, eye, toPixel, excluded, e
     const x1 = Math.min(width - 1, Math.ceil(Math.max(...polygon.map(({ x }) => x))));
     const y0 = Math.max(0, Math.floor(Math.min(...polygon.map(({ y }) => y))));
     const y1 = Math.min(height - 1, Math.ceil(Math.max(...polygon.map(({ y }) => y))));
-    const iris = [], sclera = [], pupilTones = [], scleraTones = [];
     for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
-            const i = y * width + x, pixel = i * 4;
-            if (excluded?.[i] || erased?.[i] || original[pixel + 3] < 128) continue;
             if (!insideLids(x + 0.5, y + 0.5, outline, margin)) continue;
             const dx = x + 0.5 - center.x, dy = y + 0.5 - center.y;
             const distanceSq = ((cos * dx + sin * dy) / radiusX) ** 2 + ((cos * dy - sin * dx) / radiusY) ** 2;
-            const luma = 0.299 * original[pixel] + 0.587 * original[pixel + 1] + 0.114 * original[pixel + 2];
-            if (distanceSq <= 1) {
-                iris.push({ i, luma });
-                if (distanceSq <= 0.4) pupilTones.push(luma);
-            } else if (distanceSq >= 1.12 ** 2) {
-                sclera.push({ i, luma });
-                scleraTones.push(luma);
-            }
+            visit(y * width + x, distanceSq);
         }
     }
+}
+
+function refineEye(ink, original, visitPixels, { excluded, erased, optimizeEyes, irisStrength }) {
+    const iris = [], sclera = [], pupilTones = [], scleraTones = [];
+    visitPixels((i, distanceSq) => {
+        const pixel = i * 4;
+        if (excluded?.[i] || erased?.[i] || original[pixel + 3] < 128) return;
+        const luma = 0.299 * original[pixel] + 0.587 * original[pixel + 1] + 0.114 * original[pixel + 2];
+        if (distanceSq <= 1) {
+            iris.push({ i, luma });
+            if (distanceSq <= 0.4) pupilTones.push(luma);
+        } else if (distanceSq >= 1.12 ** 2) {
+            if (optimizeEyes) sclera.push({ i, luma });
+            scleraTones.push(luma);
+        }
+    });
     // 판별에 필요한 공막이나 동공 표본이 부족하면 감긴 눈이나 가려진 눈의 선을 보존한다.
     if (pupilTones.length < 4 || scleraTones.length < 4) return;
     const dark = quantile(pupilTones, 0.25);
@@ -67,7 +73,8 @@ function refineEye(ink, original, width, height, face, eye, toPixel, excluded, e
     const contrast = light - dark;
     if (contrast < 18) return;
 
-    const irisCutoff = dark + contrast * 0.54;
+    const irisRange = optimizeEyes ? 0.54 + 0.18 * irisStrength : 0.24 + 0.48 * irisStrength;
+    const irisCutoff = dark + contrast * irisRange;
     const scleraCutoff = dark + contrast * 0.33;
     const reflection = Math.max(dark + 45, Math.min(245, light + 8));
     for (const { i, luma } of iris) {
@@ -79,9 +86,7 @@ function refineEye(ink, original, width, height, face, eye, toPixel, excluded, e
     }
 }
 
-export function refineEngraveEyes(ink, original, width, height, {
-    faces, sourceWidth, sourceHeight, angle, excluded, erased
-}) {
+function forEachEye(width, height, { faces, sourceWidth = width, sourceHeight = height, angle }, visitEye) {
     const radians = angle * Math.PI / 180;
     const cos = Math.cos(radians), sin = Math.sin(radians);
     const toPixel = ({ x, y }) => {
@@ -89,6 +94,25 @@ export function refineEngraveEyes(ink, original, width, height, {
         return { x: width / 2 + cos * dx - sin * dy, y: height / 2 + sin * dx + cos * dy };
     };
     for (const face of faces) {
-        for (const eye of EYE_LANDMARKS) refineEye(ink, original, width, height, face, eye, toPixel, excluded, erased);
+        for (const eye of EYE_LANDMARKS) {
+            visitEye((visitPixel) => visitEyePixels(width, height, face, eye, toPixel, visitPixel));
+        }
     }
+}
+
+export function getVisibleIrisMask(width, height, geometry) {
+    const mask = new Uint8ClampedArray(width * height);
+    forEachEye(width, height, geometry, (visitPixels) => {
+        visitPixels((i, distanceSq) => {
+            if (distanceSq <= 1) mask[i] = 255;
+        });
+    });
+    return mask;
+}
+
+export function refineEngraveEyes(ink, original, width, height, {
+    excluded, erased, optimizeEyes = true, irisStrength = 0, ...geometry
+}) {
+    forEachEye(width, height, geometry, (visitPixels) =>
+        refineEye(ink, original, visitPixels, { excluded, erased, optimizeEyes, irisStrength }));
 }

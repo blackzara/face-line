@@ -1,5 +1,5 @@
 import { ALL_PARTS, SVG_PART_DEFAULTS, createDefaultPhotoPartConfig } from '../config/parts-config.js';
-import { ENGRAVE_SLIDER, ENGRAVE_SLIDERS_BY_PART } from '../config/sliders-config.js';
+import { ENGRAVE_SLIDER, ENGRAVE_SLIDERS_BY_PART, SKETCH_LINE_CONTROLS_BY_PART } from '../config/sliders-config.js';
 
 export const state = {
     // 현재 활성 탭과 슬라이드 인덱스
@@ -81,10 +81,15 @@ export function invalidateImageCaches() {
 
 export function initSketchConfigs() {
     ALL_PARTS.forEach((p) => {
-        state.partConfigs[p] = { ...SVG_PART_DEFAULTS[p] };
+        const lineControls = SKETCH_LINE_CONTROLS_BY_PART[p];
+        state.partConfigs[p] = {
+            ...SVG_PART_DEFAULTS[p],
+            ...Object.fromEntries(lineControls.map(({ key }) => [key, 0]))
+        };
         state.partEnabled[p] = true;
     });
     state.partConfigs.all.skin = 0;
+    state.partConfigs.all.lineThreshold = ENGRAVE_SLIDER.defaultValue;
 }
 
 export function initPhotoConfigs() {
@@ -96,7 +101,7 @@ export function initPhotoConfigs() {
 
 export function initEngraveConfigs() {
     for (const [part, controls] of Object.entries(ENGRAVE_SLIDERS_BY_PART)) {
-        state.engravePartConfigs[part] = Object.fromEntries(controls.map(({ key }) => [key, 0]));
+        state.engravePartConfigs[part] = Object.fromEntries(controls.map(({ key, defaultValue = 0 }) => [key, defaultValue]));
         state.engravePartEnabled[part] = true;
     }
 }

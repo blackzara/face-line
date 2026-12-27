@@ -44,7 +44,9 @@ let coloringDirty = true;
 const processCallbacks = {
     onStampUpdate: () => {
         ensureImageStampLayer();
-        renderStampPreview(updateDimensionDisplay);
+        if (state.currentTab === 'stamp' && els.appContainer.dataset.tab === 'stamp') {
+            renderStampPreview(updateDimensionDisplay);
+        }
     },
     onDimensionUpdate: () => {
         updateDimensionDisplay();
@@ -53,11 +55,11 @@ const processCallbacks = {
 };
 
 function syncColoringPreview() {
-    if (!isColoringPreview() || !coloringDirty || !state.engraveInk) return true;
-    const { width, height } = els.engraveCanvas;
-    const refreshed = renderColoringPage(els.engraveCanvas, els.coloringCanvas, state.sourceCanvasSafe, {
+    if (!isColoringPreview() || !coloringDirty || !state.lastSketchGray) return true;
+    const { width, height } = els.sketchCanvas;
+    const refreshed = renderColoringPage({ gray: state.lastSketchGray, width, height }, els.coloringCanvas, state.sourceCanvasSafe, {
         angle: state.photoPartConfigs.all.angle || 0,
-        excluded: isAiOptimized('coloring') ? getVisibleAccessoryMask(width, height) : null,
+        excluded: getVisibleAccessoryMask(width, height),
         confirmRefresh: () => window.confirm(
             '새 윤곽선을 적용하면 기존 채우기 색이 지워집니다. 브러시로 칠한 부분은 유지됩니다. 적용할까요?'
         )
@@ -73,7 +75,7 @@ coloringRefreshBtn.addEventListener('click', () => {
     updateDimensionDisplay();
 });
 
-els.engraveCanvas.addEventListener('faceline:engrave-redrawn', () => {
+els.sketchCanvas.addEventListener('faceline:sketch-redrawn', () => {
     coloringDirty = true;
     if (isColoringPreview()) {
         syncColoringPreview();
@@ -100,129 +102,48 @@ function renderDynamicControlSliders() {
 
     els.controlsSlider.textContent = '';
 
-    if (state.currentTab === 'photo' || state.currentTab === 'engrave') {
-        const engrave = state.currentTab === 'engrave';
-        const layouts = engrave ? ENGRAVE_SLIDERS_BY_PART : PHOTO_SLIDERS_BY_PART;
-        const configs = engrave ? state.engravePartConfigs : state.photoPartConfigs;
-        const enabled = currentPartToggles();
-        const schema = layouts[state.currentPart] ?? [];
-        schema.forEach((item) => {
-            const curVal = configs[state.currentPart][item.key];
-            const card = createControlCard(item, curVal, (newVal) => {
-                configs[state.currentPart][item.key] = newVal;
-                recordManualSetting(state.currentTab, state.currentPart, item.key);
-                if (state.currentPart !== 'all' && !enabled[state.currentPart]) {
-                    enabled[state.currentPart] = true;
-                    const chk = document.querySelector(`.part-enable[data-part="${state.currentPart}"]`);
-                    if (chk) chk.checked = true;
-                }
-                if (!state.sourceCanvasSafe) return;
-                if (engrave) scheduleEngravePreview(processCallbacks.onStampUpdate);
-                else scheduleProcessImage(processCallbacks);
-            });
-            partMaskPreview.attachControl(card, item.key);
-            els.controlsSlider.appendChild(card);
-        });
-        refreshCtrlDots(targetPage);
-        return;
+    const { currentTab: tab, currentPart: part } = state;
+    const enabled = currentPartToggles();
+    let schema = [];
+    let configs;
+    if (tab === 'sketch') {
+        schema = SKETCH_SLIDERS.filter((item) => !item.visibleParts || item.visibleParts.includes(part));
+        configs = state.partConfigs;
+    } else if (tab === 'engrave') {
+        schema = ENGRAVE_SLIDERS_BY_PART[part] ?? [];
+        configs = state.engravePartConfigs;
+    } else if (tab === 'photo') {
+        schema = PHOTO_SLIDERS_BY_PART[part] ?? [];
+        configs = state.photoPartConfigs;
     }
 
-    // 2. 연필 스케치 탭 제어 슬라이더
-    if (state.currentTab === 'sketch') {
-        SKETCH_SLIDERS.forEach((item) => {
-            if (item.visibleParts && !item.visibleParts.includes(state.currentPart)) return;
-            const resolvedItem = item.partLabels
-                ? { ...item, label: item.partLabels[state.currentPart] || item.label }
-                : item;
-
-            const isPhotoAll = item.store === 'photoAll';
-            const curVal = isPhotoAll
-                ? state.photoPartConfigs.all[item.key]
-                : state.partConfigs[state.currentPart][item.key];
-
-            const card = createControlCard(resolvedItem, curVal, (newVal) => {
-                if (isPhotoAll) {
-                    state.photoPartConfigs.all[item.key] = newVal;
-                    recordManualSetting('photo', 'all', item.key);
-                } else {
-                    state.partConfigs[state.currentPart][item.key] = newVal;
-                    recordManualSetting('sketch', state.currentPart, item.key);
-                    if (state.currentPart !== 'all' && !state.partEnabled[state.currentPart]) {
-                        state.partEnabled[state.currentPart] = true;
-                        const chk = document.querySelector(`.part-enable[data-part="${state.currentPart}"]`);
-                        if (chk) chk.checked = true;
-                    }
-                }
-                if (state.sourceCanvasSafe) scheduleProcessImage(processCallbacks);
-            });
-            partMaskPreview.attachControl(card, item.key);
-            els.controlsSlider.appendChild(card);
+    for (const item of schema) {
+        const isPhotoAll = item.store === 'photoAll';
+        const settings = isPhotoAll ? state.photoPartConfigs.all : configs[part];
+        const label = item.partLabels?.[part] || item.label;
+        const card = createControlCard({ ...item, label }, settings[item.key], (value) => {
+            settings[item.key] = value;
+            recordManualSetting(isPhotoAll ? 'photo' : tab, isPhotoAll ? 'all' : part, item.key);
+            if (!isPhotoAll && part !== 'all' && !enabled[part]) {
+                enabled[part] = true;
+                const checkbox = els.partBar.querySelector(`.part-enable[data-part="${part}"]`);
+                if (checkbox) checkbox.checked = true;
+            }
+            if (!state.sourceCanvasSafe) return;
+            if (tab === 'engrave') scheduleEngravePreview(processCallbacks.onStampUpdate);
+            else scheduleProcessImage(processCallbacks);
         });
-        refreshCtrlDots(targetPage);
+        partMaskPreview.attachControl(card, item.key);
+        els.controlsSlider.appendChild(card);
     }
+    if (configs) refreshCtrlDots(targetPage);
 }
-
-// function renderDynamicControlSliders() {
-//     if (!els.controlsSlider) return;
-//     els.controlsSlider.textContent = '';
-
-//     // 1. 사진 탭 제어 슬라이더
-//     if (state.currentTab === 'photo') {
-//         const schema = PHOTO_SLIDERS_BY_PART[state.currentPart] || Array.of();
-//         schema.forEach((item) => {
-//             const curVal = state.photoPartConfigs[state.currentPart][item.key];
-//             const card = createControlCard(item, curVal, (newVal) => {
-//                 state.photoPartConfigs[state.currentPart][item.key] = newVal;
-//                 if (state.currentPart !== 'all' && !state.photoPartEnabled[state.currentPart]) {
-//                     state.photoPartEnabled[state.currentPart] = true;
-//                     const chk = document.querySelector(`.part-enable[data-part="${state.currentPart}"]`);
-//                     if (chk) chk.checked = true;
-//                 }
-//                 if (state.sourceCanvasSafe) scheduleProcessImage(processCallbacks);
-//             });
-//             els.controlsSlider.appendChild(card);
-//         });
-//         refreshCtrlDots(true);
-//         return;
-//     }
-
-//     // 2. 연필 스케치 탭 제어 슬라이더
-//     if (state.currentTab === 'sketch') {
-//         SKETCH_SLIDERS.forEach((item) => {
-//             if (item.visibleParts && !item.visibleParts.includes(state.currentPart)) return;
-//             const resolvedItem = item.partLabels
-//                 ? { ...item, label: item.partLabels[state.currentPart] || item.label }
-//                 : item;
-
-//             const isPhotoAll = item.store === 'photoAll';
-//             const curVal = isPhotoAll
-//                 ? state.photoPartConfigs.all[item.key]
-//                 : state.partConfigs[state.currentPart][item.key];
-
-//             const card = createControlCard(resolvedItem, curVal, (newVal) => {
-//                 if (isPhotoAll) {
-//                     state.photoPartConfigs.all[item.key] = newVal;
-//                 } else {
-//                     state.partConfigs[state.currentPart][item.key] = newVal;
-//                     if (state.currentPart !== 'all' && !state.partEnabled[state.currentPart]) {
-//                         state.partEnabled[state.currentPart] = true;
-//                         const chk = document.querySelector(`.part-enable[data-part="${state.currentPart}"]`);
-//                         if (chk) chk.checked = true;
-//                     }
-//                 }
-//                 if (state.sourceCanvasSafe) scheduleProcessImage(processCallbacks);
-//             });
-//             els.controlsSlider.appendChild(card);
-//         });
-//         refreshCtrlDots(true);
-//     }
-// }
 
 function renderEngraveThreshSlider() {
     renderSingleBoxSlider(els.svgThreshBox, ENGRAVE_SLIDER, state.svgThresh, (newVal) => {
         state.svgThresh = newVal;
         recordManualSetting('engrave', 'all', 'svgThresh');
-        renderEngravePreview(true, processCallbacks.onStampUpdate);
+        if (state.sourceCanvasSafe) scheduleEngravePreview(processCallbacks.onStampUpdate);
     });
 }
 
@@ -247,20 +168,20 @@ function syncPartToggles() {
     });
 }
 
-function setInkColor(hex) {
+function setInkColor(hex, rebuildEngrave = false) {
     const color = hex.toLowerCase();
     if (state.currentTab === 'stamp') {
         state.stampColor = color;
     } else {
         state.engraveColor = color;
-        renderEngravePreview(false);
+        renderEngravePreview(rebuildEngrave);
     }
     els.svgColorPicker.value = color;
     els.svgColorHex.textContent = color;
     document.querySelectorAll('.swatch-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.col.toLowerCase() === color);
     });
-    renderStampPreview(updateDimensionDisplay);
+    if (state.currentTab === 'stamp') renderStampPreview(updateDimensionDisplay);
 }
 
 /**
@@ -275,7 +196,7 @@ function goToSlide(idx) {
     if (tabCfg.id !== 'photo') {
         syncPendingSketchIfNeeded(processCallbacks);
     }
-    syncPendingEngravePreview();
+    if (tabCfg.id === 'engrave' || tabCfg.id === 'stamp') syncPendingEngravePreview();
 
     els.appContainer.dataset.tab = tabCfg.id;
     syncAiButton();
@@ -307,7 +228,7 @@ function goToSlide(idx) {
         btn.classList.toggle('active', btn.dataset.col.toLowerCase() === activeColor);
     });
 
-    if (tabCfg.id === 'stamp') renderStampPreview(updateDimensionDisplay);
+    if (tabCfg.id === 'stamp') renderStampPreview();
     syncColoringPreview();
     updateZoomBadge();
 }
@@ -413,6 +334,7 @@ async function loadSelectedFile(file) {
 
         const previewCtx = els.origCanvas.getContext('2d');
         previewCtx.drawImage(safeCvs, 0, 0);
+        els.origCanvas.dispatchEvent(new Event('faceline:photo-redrawn'));
 
         updateDimensionDisplay();
 
@@ -549,7 +471,6 @@ els.aiOptimize.addEventListener('click', () => {
         renderStampPreview(updateDimensionDisplay);
     } else if (tab === 'engrave') {
         syncPendingSketchIfNeeded(processCallbacks);
-        syncPendingEngravePreview();
         renderEngravePreview(true, processCallbacks.onStampUpdate);
         syncUIWithCurrentPart();
         renderEngraveThreshSlider();
@@ -591,10 +512,14 @@ els.reset.addEventListener('click', () => {
         syncPartToggles();
         syncUIWithCurrentPart();
         renderEngraveThreshSlider();
-        setInkColor('#000000');
-        if (state.sourceCanvasSafe) {
-            renderEngravePreview(true, processCallbacks.onStampUpdate);
-        }
+        setInkColor('#000000', true);
+        return;
+    }
+
+    if (state.currentTab === 'coloring') {
+        coloringDirty = true;
+        syncColoringPreview();
+        updateDimensionDisplay();
         return;
     }
 

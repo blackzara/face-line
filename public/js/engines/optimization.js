@@ -53,7 +53,8 @@ function applyRecommendations(tab, configs) {
 
 export function updateSketchOptimization(data, gray, width, height) {
     const stage = stages.get('sketch');
-    if (!stage) return;
+    if (!stage || stage.inputData === data) return;
+    stage.inputData = data;
     const pixels = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
     const angle = state.photoPartConfigs.all.angle;
     if (stage.width === width && stage.height === height && stage.angle === angle &&

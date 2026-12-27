@@ -19,14 +19,14 @@ export const WRINKLE_LABELS = {
 export const SVG_PART_DEFAULTS = {
     all:      { blur: 10, contrast: 1.35, shade: -0.45, edge: 1.8, skin: 3.5, wrinkleFade: 0, pupilSharp: 0 },
     face:     { blur: 10, contrast: 1.35, shade: -0.45, edge: 1.8, skin: 0.0, wrinkleFade: 0, pupilSharp: 0 },
-    hair:     { blur: 5,  contrast: 1.15, shade: -0.20, edge: 2.2, skin: 0.0, wrinkleFade: 0, pupilSharp: 0 },
-    eyebrows: { blur: 5,  contrast: 1.35, shade: -0.35, edge: 2.0, skin: 0.0, wrinkleFade: 0, pupilSharp: 0 },
+    hair:     { blur: 5,  contrast: 1.15, shade: -0.20, edge: 2.2, skin: 0.0, wrinkleFade: 0, pupilSharp: 0, hairDetail: 0, hairSpacing: 0 },
+    eyebrows: { blur: 5,  contrast: 1.35, shade: -0.35, edge: 2.0, skin: 0.0, wrinkleFade: 0, pupilSharp: 0, browDetail: 0, browSpacing: 0 },
     eyes:     { blur: 2,  contrast: 1.10, shade: -0.05, edge: 2.2, skin: 0.0, wrinkleFade: 0, pupilSharp: 0 },
     nose:     { blur: 7,  contrast: 1.15, shade: -0.25, edge: 1.6, skin: 3.0, wrinkleFade: 0, pupilSharp: 0 },
-    mouth:    { blur: 5,  contrast: 1.20, shade: -0.25, edge: 1.8, skin: 1.5, wrinkleFade: 0, pupilSharp: 0 },
+    mouth:    { blur: 5,  contrast: 1.20, shade: -0.25, edge: 1.8, skin: 1.5, wrinkleFade: 0, pupilSharp: 0, mustacheDots: 0, mouthWidth: 0, smile: 0 },
     ears:     { blur: 8,  contrast: 1.25, shade: -0.35, edge: 1.6, skin: 2.5, wrinkleFade: 0, pupilSharp: 0 },
     cheeks:   { blur: 14, contrast: 1.20, shade: -0.30, edge: 0.7, skin: 6.0, wrinkleFade: 0, pupilSharp: 0 },
-    chin:     { blur: 11, contrast: 1.25, shade: -0.35, edge: 1.4, skin: 4.0, wrinkleFade: 0, pupilSharp: 0 },
+    chin:     { blur: 11, contrast: 1.25, shade: -0.35, edge: 1.4, skin: 4.0, wrinkleFade: 0, pupilSharp: 0, beardDots: 0 },
     neck:     { blur: 13, contrast: 1.15, shade: -0.25, edge: 1.1, skin: 5.0, wrinkleFade: 0, pupilSharp: 0 },
     forehead: { blur: 14, contrast: 1.20, shade: -0.30, edge: 0.7, skin: 6.0, wrinkleFade: 0, pupilSharp: 0 }
 };
@@ -38,7 +38,7 @@ export function createDefaultPhotoPartConfig() {
     return {
         filter: 'none', bright: 100, contrast: 100, sharp: 0, angle: 0, shade: 0,
         smooth: 0, blemish: 0, toneup: 0, warmth: 0, blush: 0, tint: 0, whiten: 0,
-        smile: 0, eyeCorner: 0, eyeWrinkle: 0,
+        smile: 0, mouthWidth: 0, eyeCorner: 0, eyeWrinkle: 0,
         nasolabialSmooth: 0, marionetteSmooth: 0, neckWrinkle: 0,
         glabellaWrinkle: 0, foreheadWrinkle: 0
     };
@@ -80,6 +80,24 @@ export const EYE_LANDMARKS = [
     { poly: LM_POLYGONS.eyesL, irisCenter: 468, irisEdges: [469, 470, 471, 472], inner: 133, outer: 33 },
     { poly: LM_POLYGONS.eyesR, irisCenter: 473, irisEdges: [474, 475, 476, 477], inner: 362, outer: 263 }
 ];
+
+const upperLipEdge = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291];
+const noseBaseEdge = [327, 326, 2, 97, 98];
+
+export function getUpperLipSkinPolygons(landmarks, width, height) {
+    // Leave a margin inside the skin band at both the lip edge and the base of the nose.
+    const marginX = (landmarks[2].x - landmarks[0].x) * 0.18;
+    const marginY = (landmarks[2].y - landmarks[0].y) * 0.18;
+    const lipSide = upperLipEdge.map((index) => ({
+        x: (landmarks[index].x + marginX) * width,
+        y: (landmarks[index].y + marginY) * height
+    }));
+    const noseSide = noseBaseEdge.map((index) => ({
+        x: (landmarks[index].x - marginX) * width,
+        y: (landmarks[index].y - marginY) * height
+    }));
+    return [[...lipSide, ...noseSide]];
+}
 
 // 입꼬리에서 바깥쪽으로는 입 너비, 아래쪽으로는 입에서 턱끝까지의 거리를 기준으로 잡는다.
 const MARIONETTE_BAND = [

@@ -4,6 +4,7 @@ import { resizeControlMask } from './control-mask-size.js';
 
 let cachedPolyMasks = {};
 const FACE_SKIN_CATEGORY = 3;
+const upperForeheadLandmarks = new Set(LM_POLYGONS.foreheadUpper);
 
 /**
  * 고속 O(1) 슬라이딩 윈도우 박스 블러
@@ -205,31 +206,28 @@ function limitMaskToSkinCategory(alpha, w, h, radius, category) {
     return softened;
 }
 
-function drawLandmarkPolygon(ctx, landmarks, indices, width, height) {
+function drawLandmarkPolygon(ctx, landmarks, indices, width, height, extendForehead = false) {
+    const top = landmarks[10], chin = landmarks[152];
+    const upX = extendForehead ? (top.x - chin.x) * width * 0.35 : 0;
+    const upY = extendForehead ? (top.y - chin.y) * height * 0.35 : 0;
+    let started = false;
+    const append = (x, y) => {
+        if (started) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+        started = true;
+    };
     ctx.beginPath();
     indices.forEach((index, i) => {
-        const { x, y } = landmarks[index];
-        if (i === 0) ctx.moveTo(x * width, y * height);
-        else ctx.lineTo(x * width, y * height);
+        const x = landmarks[index].x * width, y = landmarks[index].y * height;
+        if (!extendForehead || !upperForeheadLandmarks.has(index)) {
+            append(x, y);
+            return;
+        }
+        // Put the extended arc and its two side edges in the same fill to avoid an antialiasing seam.
+        if (!upperForeheadLandmarks.has(indices.at(i - 1))) append(x, y);
+        append(x + upX, y + upY);
+        if (!upperForeheadLandmarks.has(indices[(i + 1) % indices.length])) append(x, y);
     });
-    ctx.closePath();
-    ctx.fill();
-}
-
-function drawUpperForehead(ctx, landmarks, width, height) {
-    const top = LM_POLYGONS.foreheadUpper;
-    const upX = (landmarks[10].x - landmarks[152].x) * width * 0.35;
-    const upY = (landmarks[10].y - landmarks[152].y) * height * 0.35;
-    ctx.beginPath();
-    top.forEach((index, i) => {
-        const { x, y } = landmarks[index];
-        if (i === 0) ctx.moveTo(x * width, y * height);
-        else ctx.lineTo(x * width, y * height);
-    });
-    for (let i = top.length - 1; i >= 0; i--) {
-        const { x, y } = landmarks[top[i]];
-        ctx.lineTo(x * width + upX, y * height + upY);
-    }
     ctx.closePath();
     ctx.fill();
 }
@@ -249,8 +247,7 @@ function buildFaceSkinMask(w, h) {
     ctx.fillStyle = '#fff';
     applyCanvasRotation(ctx, w, h);
     for (const face of faces) {
-        drawLandmarkPolygon(ctx, face, LM_POLYGONS.faceOval, width, height);
-        if (category) drawUpperForehead(ctx, face, width, height);
+        drawLandmarkPolygon(ctx, face, LM_POLYGONS.faceOval, width, height, Boolean(category));
     }
     ctx.globalCompositeOperation = 'destination-out';
 
@@ -363,11 +360,7 @@ function buildSinglePartMask(part, w, h) {
             ctx.closePath();
             ctx.fill();
         } else if (part === 'forehead') {
-            drawPoly(lm, LM_POLYGONS.forehead);
-            if (expandForehead) {
-                // 위쪽 후보를 넉넉히 잡고 분할 마스크로 헤어라인을 찾는다.
-                drawUpperForehead(ctx, lm, origW, origH);
-            }
+            drawLandmarkPolygon(ctx, lm, LM_POLYGONS.forehead, origW, origH, expandForehead);
         }
     });
 
@@ -407,6 +400,19 @@ export function getCachedPartMask(part, w, h, tab) {
         }
         const { face, faceSkinLimit } = state.cachedPartMasks;
         return tab ? resizeControlMask(face, w, h, `${tab}:face`, faceSkinLimit) : face;
+    }
+    if (part === 'forehead' && tab === 'sketch') {
+        const skin = getCachedPartMask('face', w, h);
+        if (!state.cachedPartMasks.sketchForehead) {
+            const radius = Math.max(3, Math.round((state.sourceCanvasSafe?.width ?? w) * 0.018));
+            const area = boxBlurGray(getCachedPartMask('forehead', w, h), w, h, radius);
+            const skinCoverage = boxBlurGray(skin, w, h, radius);
+            state.cachedPartMasks.sketchForehead = area.map((value, i) => {
+                const fade = Math.max(0, Math.min(1, (skinCoverage[i] - 128) / 92));
+                return Math.min(skin[i], value * fade);
+            });
+        }
+        return resizeControlMask(state.cachedPartMasks.sketchForehead, w, h, 'sketch:forehead', skin);
     }
     if (!state.cachedPartMasks[part]) {
         state.cachedPartMasks[part] = buildSinglePartMask(part, w, h);

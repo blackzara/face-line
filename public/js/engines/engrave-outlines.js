@@ -166,12 +166,11 @@ function joinToInk(ink, existing, index, width, height, radius, allowed) {
     for (const pixel of between) ink[pixel] = 0;
 }
 
-export function applyEngraveOutlines(ink, gray, width, height, outlines, amount, excluded, sourcePixels) {
+export function applyEngraveOutlines(ink, gray, width, height, outlines, amount, excluded, sourcePixels, erased = state.engraveErased) {
     if (!outlines.length) return;
     const existing = ink.slice();
     const radius = Math.max(1, Math.round(Math.min(width, height) * 0.003));
     const gapSize = Math.max(8, Math.round(Math.min(width, height) * 0.06));
-    const erased = state.engraveErased;
     const allowed = (pixel) => pixel >= 0 && !erased?.[pixel] && !(excluded?.[pixel] >= 128) &&
         (!sourcePixels || sourcePixels[pixel * 4 + 3] >= 96);
     for (const { pixels, closed } of outlines) {
@@ -196,4 +195,67 @@ export function applyEngraveOutlines(ink, gray, width, height, outlines, amount,
             leftInk = flag === 1;
         }
     }
+}
+
+export function normalizeEngraveOutlineWidth(ink, width, height, outlines, targetWidth, excluded, sourcePixels, erased = state.engraveErased) {
+    if (targetWidth < 1) return;
+    const scale = Math.min(width, height);
+    const search = Math.max(3, Math.round(scale * 0.013));
+    const limit = search + Math.max(targetWidth * 2, Math.round(scale * 0.022));
+    const clear = new Set();
+    const paint = new Set();
+    const allowed = (pixel) => pixel >= 0 && !erased?.[pixel] && !(excluded?.[pixel] >= 128) &&
+        (!sourcePixels || sourcePixels[pixel * 4 + 3] >= 128);
+
+    for (const { pixels } of outlines) {
+        for (let i = 0; i < pixels.length; i++) {
+            const pixel = pixels[i];
+            if (!allowed(pixel)) continue;
+            const before = pixels[Math.max(0, i - 4)];
+            const after = pixels[Math.min(pixels.length - 1, i + 4)];
+            const start = before >= 0 ? before : pixel;
+            const end = after >= 0 ? after : pixel;
+            const dx = end % width - start % width;
+            const dy = Math.floor(end / width) - Math.floor(start / width);
+            const step = Math.max(Math.abs(dx), Math.abs(dy));
+            if (!step) continue;
+            const x = pixel % width, y = Math.floor(pixel / width);
+            const sample = (offset) => {
+                const xx = Math.round(x - dy * offset / step);
+                const yy = Math.round(y + dx * offset / step);
+                const index = yy * width + xx;
+                return xx >= 0 && xx < width && yy >= 0 && yy < height && allowed(index) ? index : -1;
+            };
+
+            // Measure the existing stroke across the guide's normal and keep its center in place.
+            let low = 0, high = 0;
+            while (low > -search && sample(low - 1) >= 0) low--;
+            while (high < search && sample(high + 1) >= 0) high++;
+            let anchor = null;
+            for (let offset = low; offset <= high; offset++) {
+                if (ink[sample(offset)] === 0 && (anchor === null || Math.abs(offset) < Math.abs(anchor))) anchor = offset;
+            }
+            if (anchor === null) continue;
+            let first = anchor, last = anchor;
+            while (first > -limit && ink[sample(first - 1)] === 0) first--;
+            while (last < limit && ink[sample(last + 1)] === 0) last++;
+            if (ink[sample(first - 1)] !== 255 || ink[sample(last + 1)] !== 255) continue;
+
+            const samples = Math.max(1, Math.round(targetWidth * step / Math.hypot(dx, dy)));
+            const from = Math.floor((first + last - samples + 1) / 2);
+            const to = from + samples - 1;
+            const replacement = [];
+            for (let offset = from; offset <= to; offset++) {
+                const index = sample(offset);
+                if (index < 0 || ((offset < first || offset > last) && ink[index] === 0)) break;
+                replacement.push(index);
+            }
+            if (replacement.length !== samples) continue;
+            for (let offset = first; offset <= last; offset++) clear.add(sample(offset));
+            for (const index of replacement) paint.add(index);
+        }
+    }
+
+    for (const index of clear) ink[index] = 255;
+    for (const index of paint) ink[index] = 0;
 }

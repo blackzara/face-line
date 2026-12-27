@@ -42,7 +42,11 @@ export function createControlCard(item, currentValue, onChange) {
         return card;
     }
 
-    // 2. 범위 슬라이더(Range) 타입 카드
+    appendRange(card, hdr, item, currentValue, onChange);
+    return card;
+}
+
+function appendRange(container, hdr, item, currentValue, onChange) {
     const valSp = document.createElement('span');
     valSp.className = 'val';
     valSp.textContent = formatSliderValue(item, currentValue);
@@ -70,10 +74,13 @@ export function createControlCard(item, currentValue, onChange) {
 
     const decPlaces = (String(item.step).split('.')[1] || '').length;
 
+    let appliedValue = Number(currentValue);
     const applyChange = (nextRaw) => {
         const rounded = Number(nextRaw.toFixed(decPlaces));
         const clamped = Math.max(item.min, Math.min(item.max, rounded));
         rng.value = String(clamped);
+        if (clamped === appliedValue) return;
+        appliedValue = clamped;
         valSp.textContent = formatSliderValue(item, clamped);
         onChange(clamped);
     };
@@ -90,71 +97,16 @@ export function createControlCard(item, currentValue, onChange) {
     row.appendChild(rng);
     row.appendChild(bInc);
 
-    card.appendChild(hdr);
-    card.appendChild(row);
-    return card;
+    container.append(hdr, row);
 }
 
-/**
- * 각인용 SVG 단일 박스 내부 슬라이더 렌더링
- */
 export function renderSingleBoxSlider(container, item, currentValue, onChange) {
     if (!container) return;
     container.textContent = '';
-
     const hdr = document.createElement('div');
     hdr.className = 'control-header';
-
-    const lbl = document.createElement('span');
-    lbl.textContent = item.label;
-
-    const valSp = document.createElement('span');
-    valSp.className = 'val';
-    valSp.textContent = formatSliderValue(item, currentValue);
-
-    hdr.appendChild(lbl);
-    hdr.appendChild(valSp);
-
-    const row = document.createElement('div');
-    row.className = 'range-step-row';
-
-    const bDec = document.createElement('button');
-    bDec.type = 'button';
-    bDec.className = 'step-tri-btn';
-    bDec.textContent = '◀';
-
-    const rng = document.createElement('input');
-    rng.type = 'range';
-    rng.min = String(item.min);
-    rng.max = String(item.max);
-    rng.step = String(item.step);
-    rng.value = String(currentValue);
-
-    const bInc = document.createElement('button');
-    bInc.type = 'button';
-    bInc.className = 'step-tri-btn';
-    bInc.textContent = '▶';
-
-    const applyChange = (nextRaw) => {
-        const clamped = Math.max(item.min, Math.min(item.max, Math.round(nextRaw)));
-        rng.value = String(clamped);
-        valSp.textContent = formatSliderValue(item, clamped);
-        onChange(clamped);
-    };
-
-    ['mousedown', 'touchstart', 'pointerdown'].forEach((ev) => {
-        rng.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-    });
-
-    rng.addEventListener('input', () => applyChange(parseFloat(rng.value)));
-    bDec.addEventListener('click', () => applyChange(parseFloat(rng.value) - item.step));
-    bInc.addEventListener('click', () => applyChange(parseFloat(rng.value) + item.step));
-
-    row.appendChild(bDec);
-    row.appendChild(rng);
-    row.appendChild(bInc);
-
-    container.appendChild(hdr);
-    container.appendChild(row);
+    const label = document.createElement('span');
+    label.textContent = item.label;
+    hdr.appendChild(label);
+    appendRange(container, hdr, item, currentValue, onChange);
 }
-

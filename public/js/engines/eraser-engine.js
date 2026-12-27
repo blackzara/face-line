@@ -1,7 +1,7 @@
 import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
 import { redrawSketchAndEngraveFromGray, renderEngravePreview } from './sketch-engine.js';
-import { getStampPreviewPlacement, getStampViewTransform, renderStampPreview } from './stamp-engine.js';
+import { invalidateStampRaster, getStampPreviewPlacement, getStampViewTransform, renderStampPreview } from './stamp-engine.js';
 import { beginColoringStroke, eraseColoringStroke, undoColoringStroke } from './coloring-page.js';
 import { hideTouchLoupe, showTouchLoupe } from '../ui/touch-loupe.js';
 
@@ -18,19 +18,26 @@ function createOverlayCanvas(targetCanvas) {
     return ov;
 }
 
-const eraserCanvases = [null, els.sketchCanvas, els.engraveCanvas, els.coloringCanvas, els.stampCanvas];
-const eraserOverlays = eraserCanvases.map((canvas) => canvas ? createOverlayCanvas(canvas) : null);
+const eraserCanvases = {
+    sketch: els.sketchCanvas,
+    coloring: els.coloringCanvas,
+    engrave: els.engraveCanvas,
+    stamp: els.stampCanvas
+};
+const eraserOverlays = Object.fromEntries(Object.entries(eraserCanvases).map(([tab, canvas]) => [
+    tab, canvas ? createOverlayCanvas(canvas) : null
+]));
 
 export function clearAllOverlays() {
     hideTouchLoupe();
-    eraserOverlays.forEach((ov) => {
+    Object.values(eraserOverlays).forEach((ov) => {
         if (ov && ov.width > 0) ov.getContext('2d').clearRect(0, 0, ov.width, ov.height);
     });
 }
 
 function eraserSizeKey() {
-    if (state.currentSlide === 4) return 'stampEraserSize';
-    if (state.currentSlide === 3) return 'coloringEraserSize';
+    if (state.currentTab === 'stamp') return 'stampEraserSize';
+    if (state.currentTab === 'coloring') return 'coloringEraserSize';
     return 'sketchEraserSize';
 }
 
@@ -47,10 +54,10 @@ export function updateEraserSize(nextSize) {
 
 export function drawPaintEraserGuide(pt) {
     clearAllOverlays();
-    if (!state.eraserMode || state.currentSlide === 0 || !pt) return;
+    if (!state.eraserMode || state.currentTab === 'photo' || !pt) return;
 
-    const tCvs = eraserCanvases[state.currentSlide];
-    const oCvs = eraserOverlays[state.currentSlide];
+    const tCvs = eraserCanvases[state.currentTab];
+    const oCvs = eraserOverlays[state.currentTab];
     if (!tCvs || !oCvs || !tCvs.width) return;
 
     if (oCvs.width !== tCvs.width || oCvs.height !== tCvs.height) {
@@ -63,7 +70,7 @@ export function drawPaintEraserGuide(pt) {
     oCvs.style.top = tCvs.offsetTop + 'px';
 
     const ctx = oCvs.getContext('2d');
-    const stampZoom = state.currentSlide === 4 ? getStampViewTransform().scale : 1;
+    const stampZoom = state.currentTab === 'stamp' ? getStampViewTransform().scale : 1;
     const half = (parseInt(els.eraserSizeRange.value, 10) || 12) * stampZoom / 2;
 
     ctx.save();
@@ -86,7 +93,7 @@ export function drawPaintEraserGuide(pt) {
 }
 
 function getActiveCanvasCoords(clientX, clientY, touch) {
-    const tCvs = eraserCanvases[state.currentSlide];
+    const tCvs = eraserCanvases[state.currentTab];
     if (!tCvs || !tCvs.width) return null;
     const rect = tCvs.getBoundingClientRect();
     // object-fit: contain으로 생기는 양쪽 또는 위아래 여백 제외
@@ -100,8 +107,9 @@ function getActiveCanvasCoords(clientX, clientY, touch) {
 }
 
 function eraseStrokeBetween(p1, p2) {
+    const tab = state.currentTab;
     const rawSize = parseInt(els.eraserSizeRange.value, 10) || 12;
-    if (state.currentSlide === 3) {
+    if (tab === 'coloring') {
         eraseColoringStroke(els.coloringCanvas, coloringStroke, p1, p2, Math.max(1, rawSize / 2));
         return;
     }
@@ -109,7 +117,7 @@ function eraseStrokeBetween(p1, p2) {
     const w = els.sketchCanvas.width;
     const h = els.sketchCanvas.height;
 
-    if (state.currentSlide === 4) {
+    if (tab === 'stamp') {
         if (!state.stampGray || !state.stampMeta) return;
         const meta = getStampPreviewPlacement();
         const sx1 = ((p1.x - meta.dx) / meta.dw) * w, sy1 = ((p1.y - meta.dy) / meta.dh) * h;
@@ -132,13 +140,14 @@ function eraseStrokeBetween(p1, p2) {
                 }
             }
         }
+        invalidateStampRaster();
         renderStampPreview();
         return;
     }
 
-    const stageGray = state.currentSlide === 2 ? state.engraveGray : state.lastSketchGray;
+    const stageGray = tab === 'engrave' ? state.engraveGray : state.lastSketchGray;
     if (!stageGray) return;
-    const erased = state.currentSlide === 2 ? (state.engraveErased ??= new Uint8Array(w * h)) : null;
+    const erased = tab === 'engrave' ? (state.engraveErased ??= new Uint8Array(w * h)) : null;
 
     const r = Math.max(1, rawSize / 2);
     const rSq = r * r;
@@ -158,7 +167,7 @@ function eraseStrokeBetween(p1, p2) {
         }
     }
 
-    if (state.currentSlide === 2) {
+    if (tab === 'engrave') {
         renderEngravePreview(true, () => renderStampPreview());
     } else {
         redrawSketchAndEngraveFromGray(() => renderStampPreview());
@@ -166,21 +175,22 @@ function eraseStrokeBetween(p1, p2) {
 }
 
 export function startEraseAt(clientX, clientY, touch = false) {
-    if (!state.eraserMode || !state.lastSketchGray || state.currentSlide === 0) return false;
+    const tab = state.currentTab;
+    if (!state.eraserMode || !state.lastSketchGray || tab === 'photo') return false;
     const pt = getActiveCanvasCoords(clientX, clientY, touch);
     if (!pt) return false;
 
-    if (state.currentSlide === 3) {
+    if (tab === 'coloring') {
         coloringStroke = beginColoringStroke(els.coloringCanvas);
         if (!coloringStroke) return false;
     } else {
-        const gray = state.currentSlide === 4 ? state.stampGray : (state.currentSlide === 2 ? state.engraveGray : state.lastSketchGray);
-        const history = state.currentSlide === 4 ? state.stampEraseHistory : (state.currentSlide === 2 ? state.engraveEraseHistory : state.sketchEraseHistory);
+        const gray = tab === 'stamp' ? state.stampGray : (tab === 'engrave' ? state.engraveGray : state.lastSketchGray);
+        const history = tab === 'stamp' ? state.stampEraseHistory : (tab === 'engrave' ? state.engraveEraseHistory : state.sketchEraseHistory);
         if (!gray) return false;
 
         if (history.length >= 15) history.shift();
-        if (state.currentSlide === 4) history.push(state.stampErased?.slice() ?? null);
-        else history.push(state.currentSlide === 2 ? { gray: gray.slice(), erased: state.engraveErased?.slice() ?? null } : gray.slice());
+        if (tab === 'stamp') history.push(state.stampErased?.slice() ?? null);
+        else history.push(tab === 'engrave' ? { gray: gray.slice(), erased: state.engraveErased?.slice() ?? null } : gray.slice());
     }
 
     isErasing = true;
@@ -191,7 +201,7 @@ export function startEraseAt(clientX, clientY, touch = false) {
 }
 
 export function moveEraseAt(clientX, clientY) {
-    if (!state.eraserMode || state.currentSlide === 0) return;
+    if (!state.eraserMode || state.currentTab === 'photo') return;
     const pt = getActiveCanvasCoords(clientX, clientY, lastErasePt?.touch);
     if (!pt) return;
     if (isErasing && lastErasePt) {
@@ -212,18 +222,19 @@ export function getIsErasing() {
 }
 
 export function undoErase() {
-    if (state.currentSlide === 3) {
+    const tab = state.currentTab;
+    if (tab === 'coloring') {
         undoColoringStroke(els.coloringCanvas);
         return;
     }
-    if (state.currentSlide === 4) {
+    if (tab === 'stamp') {
         if (state.stampGray && state.stampEraseHistory.length) {
             state.stampErased = state.stampEraseHistory.pop();
             renderStampPreview();
         }
         return;
     }
-    if (state.currentSlide === 2) {
+    if (tab === 'engrave') {
         if (state.engraveEraseHistory.length) {
             const { gray, erased } = state.engraveEraseHistory.pop();
             state.engraveGray = gray;
@@ -232,7 +243,7 @@ export function undoErase() {
         }
         return;
     }
-    if (state.currentSlide === 1 && state.sketchEraseHistory.length) {
+    if (tab === 'sketch' && state.sketchEraseHistory.length) {
         state.lastSketchGray = state.sketchEraseHistory.pop();
         redrawSketchAndEngraveFromGray(() => renderStampPreview());
     }

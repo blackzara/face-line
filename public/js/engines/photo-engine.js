@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { composeVisibleAccessories, getPhotoWithoutAccessories } from './face-accessory.js';
+import { composeVisibleAccessories, getPhotoWithoutAccessories, getVisibleAccessoryMask } from './face-accessory.js';
 import { SUB_PARTS, LM_POLYGONS, getMarionettePolygons } from '../config/parts-config.js';
 import { PHOTO_FILTERS } from '../config/sliders-config.js';
 import { boxBlurGray, getCachedPartMask, getCachedPolyGroupMask, getCachedUnderEyeMask } from './mask-engine.js';
@@ -30,26 +30,6 @@ function transformPointToRotatedCanvas(pt, origW, origH, w, h, cos, sin) {
         x: w / 2 + x * cos - y * sin,
         y: h / 2 + x * sin + y * cos
     };
-}
-
-function visitSmilePixels(w, h, cos, sin, visit) {
-    const { width: origW, height: origH } = state.sourceCanvasSafe;
-    const radius = Math.max(4, Math.max(14, origW * 0.045) + getControlMaskSize('photo:smile') * 1.8);
-    for (const lm of state.detectedFaces) {
-        for (const index of [61, 291]) {
-            const pt = transformPointToRotatedCanvas(lm[index], origW, origH, w, h, cos, sin);
-            const x0 = Math.max(1, Math.floor(pt.x - radius));
-            const x1 = Math.min(w - 2, Math.ceil(pt.x + radius));
-            const y0 = Math.max(1, Math.floor(pt.y - radius));
-            const y1 = Math.min(h - 2, Math.ceil(pt.y + radius));
-            for (let y = y0; y <= y1; y++) {
-                for (let x = x0; x <= x1; x++) {
-                    const distance = Math.hypot(x - pt.x, y - pt.y);
-                    if (distance < radius) visit(x, y, (1 - distance / radius) ** 2);
-                }
-            }
-        }
-    }
 }
 
 function smoothStep(start, end, value) {
@@ -96,7 +76,78 @@ function visitEyeCornerPixels(w, h, cos, sin, amount, visit) {
     }
 }
 
-export function getPhotoWarpMask(key, w, h) {
+function visitMouthCornerPixels(w, h, angle, tab, { mouthWidth = 0, smile = 0 }, visit, previewKey) {
+    const { width: origW, height: origH } = state.sourceCanvasSafe;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const widthSize = getControlMaskSize(`${tab}:mouthWidth`);
+    const heightSize = getControlMaskSize(`${tab}:smile`);
+    const horizontalSize = mouthWidth || (!smile && previewKey === 'mouthWidth') ? widthSize : heightSize;
+    const verticalSize = smile || (!mouthWidth && previewKey === 'smile') ? heightSize : widthSize;
+    const widthStrength = Math.max(-1, Math.min(1, mouthWidth / 100));
+    const heightStrength = Math.max(-1, Math.min(1, smile / 100));
+    const combinedStrength = Math.max(1, Math.hypot(widthStrength, heightStrength));
+    for (const face of state.detectedFaces) {
+        const left = transformPointToRotatedCanvas(face[61], origW, origH, w, h, cos, sin);
+        const right = transformPointToRotatedCanvas(face[291], origW, origH, w, h, cos, sin);
+        const axisX = right.x - left.x, axisY = right.y - left.y;
+        const span = Math.hypot(axisX, axisY);
+        if (span < 8) continue;
+        const ax = axisX / span, ay = axisY / span;
+        const widthScale = Math.max(0.7, Math.min(1.3, 1 + horizontalSize / (span * 0.2)));
+        const heightScale = Math.max(0.7, Math.min(1.3, 1 + verticalSize / (span * 0.2)));
+        const insideReach = span * 0.10 * widthScale;
+        const outsideReach = span * 0.16 * widthScale;
+        const heightReach = span * 0.10 * heightScale;
+        const shift = widthStrength / combinedStrength * Math.min(span * 0.045, insideReach * 0.39);
+        const lift = heightStrength / combinedStrength * Math.min(span * 0.045, heightReach * 0.39);
+
+        for (const [corner, side] of [[left, -1], [right, 1]]) {
+            const dx = side * ax * shift + ay * lift;
+            const dy = side * ay * shift - ax * lift;
+            const cx = corner.x + dx, cy = corner.y + dy;
+            // Anchor the warp boundary to the original corner so the lip body stays in place.
+            const inner = insideReach + shift, outer = outsideReach - shift;
+            const upper = heightReach - lift, lower = heightReach + lift;
+            const radius = Math.max(inner, outer, upper, lower);
+            for (let y = Math.max(0, Math.floor(cy - radius)); y <= Math.min(h - 1, Math.ceil(cy + radius)); y++) {
+                for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(w - 1, Math.ceil(cx + radius)); x++) {
+                    const rx = x - cx, ry = y - cy;
+                    const along = side * (rx * ax + ry * ay);
+                    const across = ry * ax - rx * ay;
+                    const distance = Math.hypot(along / (along < 0 ? inner : outer), across / (across < 0 ? upper : lower));
+                    const weight = 1 - smoothStep(0, 1, distance);
+                    if (weight > 0.001) visit(x, y, weight, dx, dy);
+                }
+            }
+        }
+    }
+}
+
+export function warpMouthCorners(pixels, w, h, tab, mouth, channels, excluded) {
+    if ((!mouth.mouthWidth && !mouth.smile) || !state.detectedFaces?.length) return;
+    const source = pixels.slice();
+    const angle = (state.photoPartConfigs.all.angle || 0) * Math.PI / 180;
+    visitMouthCornerPixels(w, h, angle, tab, mouth, (x, y, weight, dx, dy) => {
+        const index = y * w + x;
+        if (excluded?.[index] >= 128) return;
+        const sx = Math.max(0, Math.min(w - 1, x - dx * weight));
+        const sy = Math.max(0, Math.min(h - 1, y - dy * weight));
+        const left = Math.floor(sx), top = Math.floor(sy);
+        const right = Math.min(left + 1, w - 1), bottom = Math.min(top + 1, h - 1);
+        const tl = top * w + left, tr = top * w + right;
+        const bl = bottom * w + left, br = bottom * w + right;
+        if (excluded && (excluded[tl] >= 128 || excluded[tr] >= 128 || excluded[bl] >= 128 || excluded[br] >= 128)) return;
+
+        const fx = sx - left, fy = sy - top;
+        for (let channel = 0; channel < channels; channel++) {
+            const upper = source[tl * channels + channel] * (1 - fx) + source[tr * channels + channel] * fx;
+            const lower = source[bl * channels + channel] * (1 - fx) + source[br * channels + channel] * fx;
+            pixels[index * channels + channel] = upper * (1 - fy) + lower * fy;
+        }
+    });
+}
+
+export function getPhotoWarpMask(key, w, h, tab = 'photo') {
     const mask = new Uint8ClampedArray(w * h);
     if (!state.detectedFaces?.length) return mask;
     const rad = (state.photoPartConfigs.all.angle || 0) * Math.PI / 180;
@@ -105,8 +156,11 @@ export function getPhotoWarpMask(key, w, h) {
         const i = y * w + x;
         mask[i] = Math.max(mask[i], Math.ceil(weight * 255));
     };
-    if (key === 'smile') visitSmilePixels(w, h, cos, sin, recordWeight);
-    else visitEyeCornerPixels(w, h, cos, sin, state.photoPartConfigs.eyes.eyeCorner, recordWeight);
+    if (key === 'smile' || key === 'mouthWidth') {
+        const configs = tab === 'sketch' ? state.partConfigs :
+            tab === 'engrave' ? state.engravePartConfigs : state.photoPartConfigs;
+        visitMouthCornerPixels(w, h, rad, tab, configs.mouth, recordWeight, key);
+    } else visitEyeCornerPixels(w, h, cos, sin, state.photoPartConfigs.eyes.eyeCorner, recordWeight);
     return mask;
 }
 
@@ -152,26 +206,12 @@ export function buildFilteredSourceCanvas() {
     ctx.drawImage(getPhotoWithoutAccessories(), -origW / 2, -origH / 2, origW, origH);
     ctx.restore();
 
-    // 1. 입꼬리 올림 (미소) 픽셀 워핑 (회전 각도 반영)
-    if (state.photoPartEnabled.mouth && state.photoPartConfigs.mouth.smile > 0 && state.detectedFaces) {
-        const srcData = ctx.getImageData(0, 0, w, h);
-        const dstData = ctx.createImageData(w, h);
-        dstData.data.set(srcData.data);
-        const liftStrength = (state.photoPartConfigs.mouth.smile / 100) * Math.max(4, origW * 0.016);
-        const upX = sin;
-        const upY = -cos;
-
-        visitSmilePixels(w, h, cos, sin, (x, y, weight) => {
-            const shift = liftStrength * weight;
-            const sx = Math.min(w - 1, Math.max(0, Math.round(x - upX * shift)));
-            const sy = Math.min(h - 1, Math.max(0, Math.round(y - upY * shift)));
-            const dIdx = (y * w + x) * 4;
-            const sIdx = (sy * w + sx) * 4;
-            dstData.data[dIdx] = srcData.data[sIdx];
-            dstData.data[dIdx + 1] = srcData.data[sIdx + 1];
-            dstData.data[dIdx + 2] = srcData.data[sIdx + 2];
-        });
-        ctx.putImageData(dstData, 0, 0);
+    // 1. 입꼬리 높이와 너비를 같은 좌표계에서 적용한다.
+    const mouth = state.photoPartConfigs.mouth;
+    if (state.photoPartEnabled.mouth && (mouth.smile || mouth.mouthWidth) && state.detectedFaces?.length) {
+        const image = ctx.getImageData(0, 0, w, h);
+        warpMouthCorners(image.data, w, h, 'photo', mouth, 4, getVisibleAccessoryMask(w, h));
+        ctx.putImageData(image, 0, 0);
     }
 
     // 2. 눈꼬리 내림/올림 쌍선형 보간 워핑 (회전·확장 캔버스 좌표 동기화)

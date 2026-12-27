@@ -111,7 +111,9 @@ function createCanvasPreview(canvasId, label, onRedrawn, onError, createVector =
 
     // 사진 보정은 캔버스 치수를 다시 설정하고, 스케치 지우개는 치수 변경 없이 다시 그린다.
     new MutationObserver(markDirty).observe(canvas, { attributeFilter: ['width', 'height'] });
+    canvas.addEventListener('faceline:photo-redrawn', markDirty);
     canvas.addEventListener('faceline:sketch-redrawn', markDirty);
+    canvas.addEventListener('faceline:engrave-redrawn', markDirty);
     canvas.addEventListener('faceline:coloring-redrawn', markDirty);
     new ResizeObserver(sizeVector).observe(canvas);
     return { update };

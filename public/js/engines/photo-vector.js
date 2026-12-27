@@ -140,11 +140,13 @@ export function createPhotoVector(canvas) {
 export function createColoringVector(canvas) {
     const { width, height } = canvas;
     const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
+    const opacitySteps = 31;
     const colors = new Int32Array(width * height);
     for (let i = 0; i < colors.length; i++) {
         const offset = i * 4;
-        colors[i] = data[offset + 3] >= 128
-            ? (data[offset] << 16) | (data[offset + 1] << 8) | data[offset + 2] : -1;
+        const opacity = Math.round(data[offset + 3] * opacitySteps / 255);
+        colors[i] = opacity
+            ? (opacity << 24) | (data[offset] << 16) | (data[offset + 1] << 8) | data[offset + 2] : -1;
     }
 
     const svg = createVectorSvg(width, height);
@@ -152,7 +154,9 @@ export function createColoringVector(canvas) {
         if (!edges.size) continue;
         const path = document.createElementNS(SVG_NS, 'path');
         path.setAttribute('d', traceContours(edges, width + 1));
-        path.setAttribute('fill', `#${color.toString(16).padStart(6, '0')}`);
+        const opacity = color >>> 24;
+        path.setAttribute('fill', `#${(color & 0xffffff).toString(16).padStart(6, '0')}`);
+        if (opacity < opacitySteps) path.setAttribute('fill-opacity', (opacity / opacitySteps).toFixed(3));
         path.setAttribute('fill-rule', 'evenodd');
         svg.append(path);
     }

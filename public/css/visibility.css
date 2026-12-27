@@ -27,7 +27,10 @@
     display: none;
 }
 
-.container[data-tab="coloring"] #resetBtn,
+.container:is([data-tab="coloring"], [data-tab="stamp"]) :is(#aiOptimizeBtn, #resetBtn) {
+    display: none;
+}
+
 .container:not([data-tab="coloring"]) #coloringRefreshBtn,
 #coloringRefreshBtn[hidden] {
     display: none;

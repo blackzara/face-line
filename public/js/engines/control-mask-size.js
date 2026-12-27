@@ -8,6 +8,11 @@ export function getControlMaskSize(id) {
     return photo ? sizesByPhoto.get(photo)?.get(id) ?? 0 : 0;
 }
 
+export function getControlMaskSettings(tab) {
+    const sizes = sizesByPhoto.get(state.sourceCanvasSafe);
+    return sizes ? Array.from(sizes).filter(([id]) => id.startsWith(`${tab}:`)) : [];
+}
+
 export function setControlMaskSize(id, size) {
     const photo = state.sourceCanvasSafe;
     if (!photo) return;

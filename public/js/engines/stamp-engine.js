@@ -212,6 +212,50 @@ function syncStampInk(scalePct) {
     stampInput = { photo, width, height, angle, mode, ink, erased: state.stampErased };
 }
 
+let stampRaster;
+
+export function invalidateStampRaster() {
+    stampRaster = null;
+}
+
+function getStampRaster(baseW, baseH, color) {
+    const { stampGray: gray, stampLayoutGray: layout } = state;
+    if (stampRaster?.gray === gray && stampRaster.layout === layout && stampRaster.color === color) return stampRaster;
+    const inkCanvas = document.createElement('canvas');
+    inkCanvas.width = baseW;
+    inkCanvas.height = baseH;
+    const iCtx = inkCanvas.getContext('2d');
+    const iImg = iCtx.createImageData(baseW, baseH);
+
+    const rCol = parseInt(color.slice(1, 3), 16);
+    const gCol = parseInt(color.slice(3, 5), 16);
+    const bCol = parseInt(color.slice(5, 7), 16);
+
+    let inkMinX = baseW, inkMaxX = 0, inkMinY = baseH, inkMaxY = 0, hasInk = false;
+    for (let y = 0; y < baseH; y++) {
+        for (let x = 0; x < baseW; x++) {
+            const i = y * baseW + x;
+            if (gray[i] === 0) {
+                const idx = i * 4;
+                iImg.data[idx] = rCol;
+                iImg.data[idx + 1] = gCol;
+                iImg.data[idx + 2] = bCol;
+                iImg.data[idx + 3] = 255;
+            }
+            if (layout[i] === 0) {
+                if (x < inkMinX) inkMinX = x;
+                if (x > inkMaxX) inkMaxX = x;
+                if (y < inkMinY) inkMinY = y;
+                if (y > inkMaxY) inkMaxY = y;
+                hasInk = true;
+            }
+        }
+    }
+    iCtx.putImageData(iImg, 0, 0);
+    stampRaster = { gray, layout, color, inkCanvas, inkMinX, inkMaxX, inkMinY, inkMaxY, hasInk };
+    return stampRaster;
+}
+
 function drawStamp(canvas) {
     const imgLayer = ensureImageStampLayer();
     syncStampInk(imgLayer.scalePct);
@@ -272,37 +316,8 @@ function drawStamp(canvas) {
             if (isPreview) state.stampMeta = null;
             return;
         }
-        const inkCanvas = document.createElement('canvas');
-        inkCanvas.width = baseW;
-        inkCanvas.height = baseH;
-        const iCtx = inkCanvas.getContext('2d');
-        const iImg = iCtx.createImageData(baseW, baseH);
-
-        const rCol = useWhiteInk ? 255 : parseInt(activeColor.slice(1, 3), 16);
-        const gCol = useWhiteInk ? 255 : parseInt(activeColor.slice(3, 5), 16);
-        const bCol = useWhiteInk ? 255 : parseInt(activeColor.slice(5, 7), 16);
-
-        let inkMinX = baseW, inkMaxX = 0, inkMinY = baseH, inkMaxY = 0, hasInk = false;
-        for (let y = 0; y < baseH; y++) {
-            for (let x = 0; x < baseW; x++) {
-                const i = y * baseW + x;
-                if (state.stampGray[i] === 0) {
-                    const idx = i * 4;
-                    iImg.data[idx] = rCol;
-                    iImg.data[idx + 1] = gCol;
-                    iImg.data[idx + 2] = bCol;
-                    iImg.data[idx + 3] = 255;
-                }
-                if (state.stampLayoutGray[i] === 0) {
-                    if (x < inkMinX) inkMinX = x;
-                    if (x > inkMaxX) inkMaxX = x;
-                    if (y < inkMinY) inkMinY = y;
-                    if (y > inkMaxY) inkMaxY = y;
-                    hasInk = true;
-                }
-            }
-        }
-        iCtx.putImageData(iImg, 0, 0);
+        const color = useWhiteInk ? '#ffffff' : activeColor;
+        const { inkCanvas, inkMinX, inkMaxX, inkMinY, inkMaxY, hasInk } = getStampRaster(baseW, baseH, color);
 
         const imgScale = (imgLayer.scalePct || 100) / 100;
         const baseArea = side * 0.72;

@@ -49,7 +49,8 @@ export const PHOTO_SLIDERS_BY_PART = {
         { key: 'nasolabialSmooth', label: WRINKLE_LABELS.nose,    min: 0,   max: 100, step: 5, unit: '%' }
     ],
     mouth: [
-        { key: 'smile',            label: '입꼬리 올림(미소)',     min: 0,   max: 100, step: 5, unit: '%' },
+        { key: 'smile',            label: '입꼬리 높이',           min: -100, max: 100, step: 5, unit: '%', showPlus: true },
+        { key: 'mouthWidth',       label: '입꼬리 너비',           min: -100, max: 100, step: 5, unit: '%', showPlus: true },
         { key: 'marionetteSmooth', label: WRINKLE_LABELS.mouth,   min: 0,   max: 100, step: 5, unit: '%' },
         { key: 'tint',             label: '입술 생기(립 틴트)',    min: 0,   max: 100, step: 5, unit: '%' },
         { key: 'whiten',           label: '치아 미백',             min: 0,   max: 100, step: 5, unit: '%' },
@@ -84,13 +85,30 @@ export const PHOTO_SLIDERS_BY_PART = {
 /**
  * 연필 스케치 탭: 제어 슬라이더 배열 스키마
  */
-export const SKETCH_SLIDERS = [
+const SKETCH_BASE_SLIDERS = [
     // [기본 제어] 연필 스케치 탭의 모든 보정 목록에 공통 노출
     { key: 'blur',     label: '연필선 굵기 (블러)',    min: 1,   max: 35,   step: 1,   unit: 'px' },
     { key: 'contrast', label: '연필 진하기 (대비)',    min: 0.5, max: 3.0,  step: 0.1, unit: '배', fixed: 1 },
     { key: 'shade',    label: '음영 밝기/어둡기',      min: -2.0, max: 0.5, step: 0.1, unit: '',   fixed: 1, showPlus: true },
     { key: 'edge',     label: '윤곽선 강조',          min: 0,   max: 4.0,  step: 0.1, unit: '',   fixed: 1 },
-    { key: 'skin',     label: '피부 잡티(모공) 정돈', min: 0,   max: 15.0, step: 0.5, unit: 'px', fixed: 1 },
+    {
+        key: 'skin',
+        label: '피부 잡티(모공) 정돈',
+        partLabels: { hair: '머릿결 정돈' },
+        min: 0, max: 15.0, step: 0.5, unit: 'px', fixed: 1
+    }
+];
+
+const SKETCH_NATIVE_SLIDERS = [
+    ...SKETCH_BASE_SLIDERS,
+    { key: 'hairDetail', label: '머릿결 선 간소화', min: 0, max: 100, step: 5, unit: '%', visibleParts: ['hair'] },
+    { key: 'hairSpacing', label: '머릿결 여백 확보', min: 0, max: 100, step: 5, unit: '%', visibleParts: ['hair'] },
+    { key: 'browDetail', label: '눈썹결 선 간소화', min: 0, max: 100, step: 5, unit: '%', visibleParts: ['eyebrows'] },
+    { key: 'browSpacing', label: '눈썹결 여백 확보', min: 0, max: 100, step: 5, unit: '%', visibleParts: ['eyebrows'] },
+    { key: 'mustacheDots', label: '콧수염 정리', min: 0, max: 100, step: 5, unit: '%', visibleParts: ['mouth'] },
+    { key: 'smile', label: '입꼬리 높이', min: -100, max: 100, step: 5, unit: '%', showPlus: true, visibleParts: ['mouth'] },
+    { key: 'mouthWidth', label: '입꼬리 너비', min: -100, max: 100, step: 5, unit: '%', showPlus: true, visibleParts: ['mouth'] },
+    { key: 'beardDots', label: '턱수염 정리', min: 0, max: 100, step: 5, unit: '%', visibleParts: ['chin'] },
 
     // [눈 전용 제어] 눈동자가 흐리거나 비어 보일 때 빛점(캐치라이트)이 포함된 눈동자 선명도 보강
     { key: 'pupilSharp', label: '눈동자 선명도', min: 0, max: 100, step: 5, unit: '%', visibleParts: ['eyes'] },
@@ -125,7 +143,7 @@ function engraveControl(key, label, effect, area, signed = false) {
     return { key, label, effect, area, min: signed ? -100 : 0, max: 100, step: 5, unit: '%', showPlus: signed };
 }
 
-export const ENGRAVE_SLIDERS_BY_PART = {
+const ENGRAVE_NATIVE_SLIDERS_BY_PART = {
     all: [
         engraveControl('personOutline', '인물 외곽선 보완', 'outline'),
         engraveControl('smallDots', '작은 점 제거', 'spots'),
@@ -133,6 +151,7 @@ export const ENGRAVE_SLIDERS_BY_PART = {
     ],
     face: [
         engraveControl('faceOutline', '얼굴 윤곽선 보완', 'outline'),
+        { key: 'faceOutlineWidth', label: '얼굴 윤곽선 두께', effect: 'outlineWidth', min: 0, max: 12, step: 1, unit: 'px' },
         engraveControl('skinSpots', '피부 점무늬 정리', 'spots'),
         engraveControl('faceShadow', '그림자 면 축소', 'shadow')
     ],
@@ -143,22 +162,32 @@ export const ENGRAVE_SLIDERS_BY_PART = {
     forehead: [engraveControl('foreheadWrinkle', '이마 주름 완화', 'detail')],
     eyebrows: [
         engraveControl('browDensity', '눈썹 진하기', 'density', null, true),
-        engraveControl('browStrays', '잔털 정리', 'spots')
+        engraveControl('browStrays', '잔털 정리', 'spots'),
+        engraveControl('browDetail', '눈썹결 선 간소화', 'detail'),
+        engraveControl('browSpacing', '눈썹결 여백 확보', 'spacing'),
+        engraveControl('wrinkleFade', WRINKLE_LABELS.eyebrows, 'detail', 'glabella')
     ],
     eyes: [
         engraveControl('eyeOutline', '눈꺼풀 윤곽선 보완', 'outline'),
         engraveControl('eyelidStroke', '눈꺼풀 선 굵기', 'stroke', 'eyelidLine', true),
-        engraveControl('underEyeDetail', '눈 밑 잔선 완화', 'detail', 'underEye')
+        engraveControl('pupilSharp', '눈동자 선명도', 'pupilSharp', 'pupilSharp'),
+        engraveControl('underEyeDetail', '눈 밑 잔선 완화', 'detail', 'underEye'),
+        engraveControl('wrinkleFade', WRINKLE_LABELS.eyes, 'detail', 'eyeWrinkles')
     ],
     nose: [
         engraveControl('noseOutline', '코 윤곽선 보완', 'outline'),
         engraveControl('nostrilDensity', '콧구멍 진하기', 'density', 'nostrils', true),
-        engraveControl('noseShadow', '콧대 그림자 완화', 'shadow')
+        engraveControl('noseShadow', '콧대 그림자 완화', 'shadow'),
+        engraveControl('wrinkleFade', WRINKLE_LABELS.nose, 'detail', 'nasolabial')
     ],
     mouth: [
         engraveControl('mouthOutline', '입술 윤곽선 보완', 'outline'),
         engraveControl('lipStroke', '입술 사이 선 굵기', 'stroke', 'lipLine', true),
-        engraveControl('lipDetail', '입술 잔주름 정리', 'detail')
+        engraveControl('lipDetail', '입술 잔주름 정리', 'detail'),
+        engraveControl('mustacheDots', '콧수염 정리', 'spots', 'upperLipSkin'),
+        engraveControl('wrinkleFade', WRINKLE_LABELS.mouth, 'detail', 'marionette'),
+        engraveControl('smile', '입꼬리 높이', 'mouthWarp', 'smile', true),
+        engraveControl('mouthWidth', '입꼬리 너비', 'mouthWarp', 'mouthWidth', true)
     ],
     ears: [
         engraveControl('earOutline', '귀 외곽선 보완', 'outline'),
@@ -177,3 +206,33 @@ export const ENGRAVE_SLIDERS_BY_PART = {
         engraveControl('neckShadow', '목 그림자 완화', 'shadow')
     ]
 };
+
+const pencilEffects = {
+    blur: { effect: 'pencilBlur', min: 0 },
+    contrast: { effect: 'pencilContrast', defaultValue: 1 },
+    shade: { effect: 'pencilShade' },
+    edge: { effect: 'pencilEdge' },
+    skin: { effect: 'pencilSkin' }
+};
+
+export const ENGRAVE_SLIDERS_BY_PART = Object.fromEntries(Object.entries(ENGRAVE_NATIVE_SLIDERS_BY_PART).map(
+    ([part, controls]) => [part, [
+        ...controls,
+        ...SKETCH_BASE_SLIDERS.map((control) => ({
+            ...control, ...pencilEffects[control.key], label: control.partLabels?.[part] ?? control.label
+        }))
+    ]]
+));
+
+export const SKETCH_LINE_CONTROLS_BY_PART = Object.fromEntries(Object.entries(ENGRAVE_NATIVE_SLIDERS_BY_PART).map(
+    ([part, controls]) => [part, controls.filter(({ key }) => key !== 'foreheadWrinkle' && key !== 'neckWrinkle' &&
+        !SKETCH_NATIVE_SLIDERS.some((control) => control.key === key &&
+            (!control.visibleParts || control.visibleParts.includes(part))))]
+));
+
+export const SKETCH_SLIDERS = [
+    ...SKETCH_NATIVE_SLIDERS,
+    { ...ENGRAVE_SLIDER, key: 'lineThreshold', label: '선 추출 기준', visibleParts: ['all'] },
+    ...Object.entries(SKETCH_LINE_CONTROLS_BY_PART).flatMap(([part, controls]) =>
+        controls.map((control) => ({ ...control, visibleParts: [part] })))
+];

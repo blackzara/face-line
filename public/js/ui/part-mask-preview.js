@@ -1,11 +1,12 @@
 import { els } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { LM_POLYGONS, getMarionettePolygons } from '../config/parts-config.js';
-import { ENGRAVE_SLIDERS_BY_PART } from '../config/sliders-config.js';
+import { ENGRAVE_SLIDERS_BY_PART, SKETCH_LINE_CONTROLS_BY_PART } from '../config/sliders-config.js';
 import { getCachedPartMask, getCachedPolyGroupMask, getCachedUnderEyeMask } from '../engines/mask-engine.js';
 import { getPhotoWarpMask } from '../engines/photo-engine.js';
 import { traceMaskContour } from '../engines/photo-vector.js';
 import { getSketchPupilMask } from '../engines/sketch-engine.js';
+import { getSketchFacialHairMask, isSketchFacialHairControl } from '../engines/sketch-tone.js';
 import { getControlMaskSize, setControlMaskSize } from '../engines/control-mask-size.js';
 import { getVisibleAccessoryMask } from '../engines/face-accessory.js';
 import { getEngraveMaskName, getEngraveMask } from '../engines/engrave-controls.js';
@@ -29,7 +30,7 @@ function getMaskName(tab, part, key, wrinkleRegion) {
     if (wrinkleRegion) return wrinkleRegion[tab];
     if (part === 'chin') return 'chinJawline';
     if (tab === 'photo' && part === 'eyes' && key === 'toneup') return 'underEyeDc';
-    if (key === 'smile' || key === 'eyeCorner' || key === 'pupilSharp') return key;
+    if (key === 'smile' || key === 'eyeCorner' || key === 'mouthWidth' || key === 'pupilSharp') return key;
     return part;
 }
 
@@ -40,7 +41,7 @@ function getControlMask(tab, name, width, height, wrinkleRegion) {
             : Math.max(4, Math.round(origW * 0.01));
         return getCachedPolyGroupMask(name, wrinkleRegion.polygons, width, height, radius, tab);
     }
-    if (name === 'smile' || name === 'eyeCorner') return getPhotoWarpMask(name, width, height);
+    if (name === 'smile' || name === 'eyeCorner' || name === 'mouthWidth') return getPhotoWarpMask(name, width, height, tab);
     if (name === 'underEyeDc') return getCachedUnderEyeMask(width, height);
     if (name === 'pupilSharp') return getSketchPupilMask(width, height);
     return getCachedPartMask(name, width, height, tab);
@@ -118,16 +119,27 @@ export function initPartMaskPreview(onResize) {
         const angle = state.photoPartConfigs.all.angle || 0;
         const region = wrinkleRegions[part];
         const wrinkleRegion = tab !== 'engrave' && region && controlKey === (tab === 'photo' ? region.key : 'wrinkleFade') ? region : null;
-        const name = tab === 'engrave' ? getEngraveMaskName(part, controlKey) : getMaskName(tab, part, controlKey, wrinkleRegion);
+        const facialHair = tab === 'sketch' && isSketchFacialHairControl(controlKey);
+        const lineControls = tab === 'engrave' ? ENGRAVE_SLIDERS_BY_PART[part] :
+            tab === 'sketch' ? SKETCH_LINE_CONTROLS_BY_PART[part] : null;
+        const lineControl = lineControls?.find(({ key }) => key === controlKey);
+        const name = facialHair ? controlKey : lineControl ? getEngraveMaskName(part, controlKey) :
+            getMaskName(tab, part, controlKey, wrinkleRegion);
         const id = `${tab}:${name}`;
         const size = getControlMaskSize(id);
-        const eyeCornerAmount = controlKey === 'eyeCorner' ? state.photoPartConfigs.eyes.eyeCorner : 0;
-        const isOutline = tab === 'engrave' && ENGRAVE_SLIDERS_BY_PART[part]?.some(({ key, effect }) =>
-            key === controlKey && effect === 'outline');
+        const mouthWarp = controlKey === 'mouthWidth' || controlKey === 'smile';
+        let warpAmount = controlKey === 'eyeCorner' ? state.photoPartConfigs.eyes.eyeCorner : 0;
+        if (mouthWarp) {
+            const configs = tab === 'sketch' ? state.partConfigs : tab === 'engrave' ? state.engravePartConfigs : state.photoPartConfigs;
+            const { smile, mouthWidth } = configs.mouth;
+            const otherSize = getControlMaskSize(`${tab}:${controlKey === 'smile' ? 'mouthWidth' : 'smile'}`);
+            warpAmount = `${smile}:${mouthWidth}:${otherSize}`;
+        }
+        const isOutline = lineControl?.effect === 'outline' || lineControl?.effect === 'outlineWidth';
         const outlines = isOutline ? getEngraveOutlines(part, width, height) : null;
-        const excluded = part === 'face' || (tab === 'engrave' && (part !== 'all' || isOutline)) ?
+        const excluded = facialHair || mouthWarp || part === 'face' || (lineControl && (part !== 'all' || isOutline)) ?
             getVisibleAccessoryMask(width, height) : null;
-        const renderKey = `${tab}:${part}:${controlKey}:${width}x${height}:${angle}:${eyeCornerAmount}:${size}`;
+        const renderKey = `${tab}:${part}:${controlKey}:${width}x${height}:${angle}:${warpAmount}:${size}`;
         if (lastRender?.key === renderKey && lastRender.source === sourceCanvasSafe &&
             lastRender.faces === detectedFaces && lastRender.segmentation === segMaskRaw &&
             lastRender.excluded === excluded && lastRender.outlines === outlines) return;
@@ -151,14 +163,16 @@ export function initPartMaskPreview(onResize) {
             return;
         }
 
-        const mask = tab === 'engrave' ? getEngraveMask(name, width, height) : getControlMask(tab, name, width, height, wrinkleRegion);
+        const mask = facialHair ? getSketchFacialHairMask(name, width, height) :
+            lineControl ? getEngraveMask(name, width, height, tab) : getControlMask(tab, name, width, height, wrinkleRegion);
         const eyeMask = tab === 'photo' && wrinkleRegion?.excludeEyes && getCachedPartMask('eyes', width, height);
         const excludedMask = excluded ?? eyeMask;
         const alpha = excludedMask ? mask.map((value, i) => value * (1 - excludedMask[i] / 255)) : mask;
         const path = traceMaskContour(alpha, width, height, MASK_EDGE_ALPHA);
         contour.removeAttribute('transform');
         contour.setAttribute('d', path);
-        handle.setAttribute('d', path);
+        if (tab === 'engrave' && name === 'pupilSharp') handle.removeAttribute('d');
+        else handle.setAttribute('d', path);
         lastRender = { key: renderKey, source: sourceCanvasSafe, faces: detectedFaces, segmentation: segMaskRaw, excluded, outlines, id, alpha, width, height };
     }
 
