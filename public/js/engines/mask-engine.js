@@ -29,16 +29,18 @@ export function boxBlurGray(src, w, h, radius) {
         }
     }
 
-    for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let i = -r; i <= r; i++) {
-            sum += tmp[(i < 0 ? 0 : (i >= h ? h - 1 : i)) * w + x];
-        }
-        for (let y = 0; y < h; y++) {
-            dst[y * w + x] = (sum * invWin + 0.5) | 0;
-            const addY = y + r + 1 < h ? y + r + 1 : h - 1;
-            const subY = y - r > 0 ? y - r : 0;
-            sum += tmp[addY * w + x] - tmp[subY * w + x];
+    const columnSums = new Float64Array(w);
+    for (let i = -r; i <= r; i++) {
+        const row = Math.max(0, Math.min(h - 1, i)) * w;
+        for (let x = 0; x < w; x++) columnSums[x] += tmp[row + x];
+    }
+    for (let y = 0; y < h; y++) {
+        const row = y * w;
+        const add = Math.min(h - 1, y + r + 1) * w;
+        const subtract = Math.max(0, y - r) * w;
+        for (let x = 0; x < w; x++) {
+            dst[row + x] = (columnSums[x] * invWin + 0.5) | 0;
+            columnSums[x] += tmp[add + x] - tmp[subtract + x];
         }
     }
     return dst;
@@ -235,8 +237,12 @@ function drawLandmarkPolygon(ctx, landmarks, indices, width, height, extendForeh
 function buildFaceSkinMask(w, h) {
     const category = mapSkinCategory(w, h, FACE_SKIN_CATEGORY);
     const faces = state.detectedFaces;
+    const alpha = new Uint8ClampedArray(w * h);
     if (!faces?.length) {
-        return Uint8ClampedArray.from({ length: w * h }, (_, i) => category?.[i * 4 + 3] >= 128 ? 255 : 0);
+        if (category) {
+            for (let i = 0; i < alpha.length; i++) alpha[i] = category[i * 4 + 3] >= 128 ? 255 : 0;
+        }
+        return alpha;
     }
 
     const { width, height } = state.sourceCanvasSafe;
@@ -258,10 +264,11 @@ function buildFaceSkinMask(w, h) {
         }
     }
     const drawn = ctx.getImageData(0, 0, w, h).data;
-    return Uint8ClampedArray.from({ length: w * h }, (_, i) => {
+    for (let i = 0; i < alpha.length; i++) {
         const offset = i * 4 + 3;
-        return category && category[offset] < 128 ? 0 : drawn[offset];
-    });
+        alpha[i] = category && category[offset] < 128 ? 0 : drawn[offset];
+    }
+    return alpha;
 }
 
 function buildSinglePartMask(part, w, h) {

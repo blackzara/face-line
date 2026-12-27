@@ -189,7 +189,8 @@ export function getVisibleAccessoryMask(width, height) {
         ctx.drawImage(selection, 0, 0);
     }
     const pixels = ctx.getImageData(0, 0, width, height).data;
-    const alpha = Uint8ClampedArray.from({ length: width * height }, (_, index) => pixels[index * 4 + 3]);
+    const alpha = new Uint8ClampedArray(width * height);
+    for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
     detection.sketchMask = { key, alpha };
     return alpha;
 }

@@ -5,7 +5,7 @@ import { PHOTO_SLIDERS_BY_PART, SKETCH_SLIDERS, ENGRAVE_SLIDER, ENGRAVE_SLIDERS_
 import { createControlCard, renderSingleBoxSlider } from './ui/slider-factory.js';
 import { initAI, runAiDetection } from './engines/ai-engine.js';
 import { clearAiOptimizations, isAiOptimized, recordManualSetting, setAiOptimization } from './engines/optimization.js';
-import { scheduleProcessImage, syncPendingSketchIfNeeded, processImage, renderEngravePreview, scheduleEngravePreview, syncPendingEngravePreview } from './engines/sketch-engine.js';
+import { scheduleProcessImage, hasPendingSketch, deferScheduledImageProcessing, pauseSketchPreparation, prepareSketchWhileIdle, syncPendingSketchIfNeeded, processImage, renderEngravePreview, scheduleEngravePreview, syncPendingEngravePreview } from './engines/sketch-engine.js';
 import { ensureImageStampLayer, renderStampPreview } from './engines/stamp-engine.js';
 import { clearAllOverlays, endErase, syncEraserSizeByTab, updateEraserSize, undoErase } from './engines/eraser-engine.js';
 import { initViewportEvents, resetCanvasZoom, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
@@ -21,6 +21,7 @@ import { choosePhotoArea } from './ui/photo-crop.js';
 const faceAccessoryLabel = document.getElementById('faceAccessoryLabel');
 const regionEditorPanel = document.getElementById('regionEditor');
 const coloringRefreshBtn = document.getElementById('coloringRefreshBtn');
+const previewStatus = document.getElementById('previewStatus');
 
 function syncBackgroundCheckboxAvailability() {
     const editing = !regionEditorPanel.hidden;
@@ -44,7 +45,7 @@ let coloringDirty = true;
 const processCallbacks = {
     onStampUpdate: () => {
         ensureImageStampLayer();
-        if (state.currentTab === 'stamp' && els.appContainer.dataset.tab === 'stamp') {
+        if (state.currentTab === 'stamp' && els.appContainer.dataset.tab === 'stamp' && previewStatus.hidden) {
             renderStampPreview(updateDimensionDisplay);
         }
     },
@@ -187,16 +188,39 @@ function setInkColor(hex, rebuildEngrave = false) {
 /**
  * 탭 전환 (사진 탭에서 변경된 내용이 있으면 다른 탭 이동 시 즉시 동기화)
  */
+let pendingTabFrame = null;
+
+function syncTabPreview() {
+    const { currentTab: tab } = state;
+    if (tab === 'photo') prepareSketchWhileIdle();
+    else syncPendingSketchIfNeeded(processCallbacks);
+    if (tab === 'engrave' || tab === 'stamp') syncPendingEngravePreview();
+    renderDynamicControlSliders();
+    if (tab === 'engrave') renderEngraveThreshSlider();
+    if (tab === 'stamp') renderStampPreview();
+    syncColoringPreview();
+    updateZoomBadge();
+}
+
+function setPreviewBusy(busy) {
+    els.sliderTrack.setAttribute('aria-busy', String(busy));
+    previewStatus.hidden = !busy;
+}
+
 function goToSlide(idx) {
     const clampedIdx = Math.max(0, Math.min(TAB_BY_IDX.length - 1, idx));
     const tabCfg = TAB_BY_IDX.at(clampedIdx);
+    const interruptedPreview = pendingTabFrame !== null;
+    const deferPreview = tabCfg.id !== 'photo' &&
+        (state.currentTab === 'photo' || interruptedPreview) && hasPendingSketch();
+    if (pendingTabFrame !== null) {
+        cancelAnimationFrame(pendingTabFrame);
+        pendingTabFrame = null;
+    }
+    const previousSlide = state.currentSlide;
     state.currentSlide = clampedIdx;
     state.currentTab = tabCfg.id;
-
-    if (tabCfg.id !== 'photo') {
-        syncPendingSketchIfNeeded(processCallbacks);
-    }
-    if (tabCfg.id === 'engrave' || tabCfg.id === 'stamp') syncPendingEngravePreview();
+    if (tabCfg.id !== 'photo') pauseSketchPreparation();
 
     els.appContainer.dataset.tab = tabCfg.id;
     syncAiButton();
@@ -206,16 +230,14 @@ function goToSlide(idx) {
     els.appContainer.dataset.showEraser = String(!hideEraser);
     if (hideEraser && state.eraserMode) setEraserMode(false);
 
-    els.sliderTrack.style.transition = 'transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1)';
+    els.sliderTrack.style.transition = Math.abs(previousSlide - clampedIdx) > 1 ? 'none' : '';
     els.sliderTrack.style.transform = `translateX(-${clampedIdx * 100}%)`;
 
     document.querySelectorAll('.slide-tab').forEach((t) => t.classList.toggle('active', Number(t.dataset.idx) === clampedIdx));
     document.querySelectorAll('.dot').forEach((d) => d.classList.toggle('active', Number(d.dataset.idx) === clampedIdx));
 
     if (tabCfg.showAdjustList) refreshPartDots();
-    renderDynamicControlSliders();
-    if (tabCfg.id === 'engrave') renderEngraveThreshSlider();
-
+    if (deferPreview) renderDynamicControlSliders();
     renderStampLayerRows();
     syncEraserSizeByTab();
 
@@ -228,9 +250,25 @@ function goToSlide(idx) {
         btn.classList.toggle('active', btn.dataset.col.toLowerCase() === activeColor);
     });
 
-    if (tabCfg.id === 'stamp') renderStampPreview();
-    syncColoringPreview();
-    updateZoomBadge();
+    setPreviewBusy(deferPreview);
+    if (!deferPreview) {
+        if (interruptedPreview && tabCfg.id === 'photo' && hasPendingSketch()) processImage(processCallbacks);
+        syncTabPreview();
+        return;
+    }
+
+    deferScheduledImageProcessing();
+    // Allow the selected tab and its status to paint before rendering its first image.
+    pendingTabFrame = requestAnimationFrame(() => {
+        pendingTabFrame = requestAnimationFrame(() => {
+            pendingTabFrame = null;
+            try {
+                syncTabPreview();
+            } finally {
+                setPreviewBusy(false);
+            }
+        });
+    });
 }
 // ==========================================
 // 파일 업로드 및 모바일 안전 디코딩 파이프라인

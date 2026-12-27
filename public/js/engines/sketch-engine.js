@@ -17,8 +17,58 @@ let pendingStampUpdate;
 let engraveDirty = false;
 let photoFrame;
 let sketchInputs;
+let sketchPreparation;
+let preparationTimer;
+let preparationIdle;
+
+export function pauseSketchPreparation() {
+    clearTimeout(preparationTimer);
+    preparationTimer = undefined;
+    if (preparationIdle !== undefined) {
+        window.cancelIdleCallback(preparationIdle);
+        preparationIdle = undefined;
+    }
+}
+
+function discardSketchPreparation() {
+    pauseSketchPreparation();
+    sketchPreparation = undefined;
+}
+
+export function prepareSketchWhileIdle() {
+    if (state.currentTab !== 'photo' || !isSketchDirty || !photoFrame ||
+        photoFrame.source !== state.sourceCanvasSafe || sketchPreparation?.result ||
+        preparationTimer !== undefined || preparationIdle !== undefined) return;
+
+    function prepare(deadline) {
+        preparationTimer = preparationIdle = undefined;
+        if (state.currentTab !== 'photo' || document.hidden || processRafId !== null ||
+            photoFrame.source !== state.sourceCanvasSafe) return;
+        const work = sketchPreparation ??= { frame: photoFrame, steps: buildSketch(photoFrame) };
+        do {
+            const next = work.steps.next();
+            if (next.done) {
+                work.result = next.value;
+                return;
+            }
+        } while (deadline?.timeRemaining() > 8);
+        scheduleStep();
+    }
+
+    function scheduleStep() {
+        if (window.requestIdleCallback) preparationIdle = window.requestIdleCallback(prepare);
+        else preparationTimer = setTimeout(prepare, 16);
+    }
+
+    // Restart the quiet period after photo edits so preparation does not compete with sliders.
+    preparationTimer = setTimeout(() => {
+        preparationTimer = undefined;
+        scheduleStep();
+    }, 160);
+}
 
 export function scheduleProcessImage(callbacks) {
+    discardSketchPreparation();
     if (processRafId !== null) return;
     processRafId = requestAnimationFrame(() => {
         processRafId = null;
@@ -26,9 +76,20 @@ export function scheduleProcessImage(callbacks) {
     });
 }
 
+export function hasPendingSketch() {
+    return Boolean(state.sourceCanvasSafe && (isSketchDirty || processRafId !== null));
+}
+
+export function deferScheduledImageProcessing() {
+    if (processRafId === null) return;
+    cancelAnimationFrame(processRafId);
+    processRafId = null;
+    isSketchDirty = true;
+}
+
 export function syncPendingSketchIfNeeded(callbacks, forceFullPipeline = true) {
     if ((processRafId !== null || (forceFullPipeline && isSketchDirty)) && state.sourceCanvasSafe) {
-        processImage({ ...callbacks, forceFullPipeline });
+        processImage({ ...callbacks, forceFullPipeline, reusePreparedSketch: forceFullPipeline });
     }
 }
 
@@ -292,7 +353,7 @@ function refreshPhotoFrame() {
     const ctx = els.origCanvas.getContext('2d');
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(filtered, 0, 0, width, height);
-    photoFrame = { inputs, width, height, removeBackground, ctx };
+    photoFrame = { source, inputs, width, height, removeBackground, ctx };
 
     if (removeBackground) {
         const foreground = getEditedForegroundMask(width, height) ?? getCachedFgMask(width, height);
@@ -385,40 +446,30 @@ function getPartGrayMap(inputs, mask, w, h, cfg) {
     return result;
 }
 
-export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeline = false } = {}) {
-    if (!state.sourceCanvasSafe) return;
-    if (processRafId !== null) {
-        cancelAnimationFrame(processRafId);
-        processRafId = null;
-    }
-    const frame = refreshPhotoFrame();
+function* buildSketch(frame) {
     const { width: w, height: h, removeBackground } = frame;
     const origW = state.sourceCanvasSafe.width;
-    if (!forceFullPipeline && state.currentTab === 'photo') {
-        isSketchDirty = true;
-        onDimensionUpdate?.();
-        return;
-    }
-
-    isSketchDirty = false;
     readSketchSource(frame);
     const { gray: grayOrig, image: { data: origData } } = frame;
     updateSketchOptimization(origData, grayOrig, w, h);
+    yield;
     const accessoryMask = getVisibleAccessoryMask(w, h);
     const optimizeSketch = isAiOptimized('sketch');
     const forehead = state.detectedFaces?.length ? getCachedPartMask('forehead', w, h, 'sketch') : null;
     const optimizeSkin = optimizeSketch && state.partEnabled.face && Boolean(forehead);
     const inputs = getSketchInputs(grayOrig, w, h, accessoryMask, forehead, optimizeSkin);
+    yield;
     const baseGray = getPartGrayMap(inputs, null, w, h, state.partConfigs.all).pixels;
     const finalGray = new Float32Array(baseGray);
+    yield;
 
     if (state.detectedFaces || state.segMaskRaw) {
-        SUB_PARTS.forEach((part) => {
-            if (!state.partEnabled[part]) return;
+        for (const part of SUB_PARTS) {
+            if (!state.partEnabled[part]) continue;
             const cfg = state.partConfigs[part];
             const pMask = getCachedPartMask(part === 'chin' ? 'chinJawline' : part, w, h, 'sketch');
             const map = getPartGrayMap(inputs, pMask, w, h, cfg);
-            if (!map) return;
+            if (!map) continue;
             const { pixels: pSubGray, x0, y0, cw, ch } = map;
             for (let yy = 0; yy < ch; yy++) {
                 const fullRow = (y0 + yy) * w + x0;
@@ -431,10 +482,14 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
                     }
                 }
             }
-        });
+            yield;
+        }
     }
 
-    if (optimizeSketch) cleanOptimizedSketchTones(finalGray, w, h, accessoryMask);
+    if (optimizeSketch) {
+        cleanOptimizedSketchTones(finalGray, w, h, accessoryMask);
+        yield;
+    }
 
     if (state.detectedFaces) {
         const wBlurRad = Math.max(4, Math.round(origW * 0.01));
@@ -491,9 +546,40 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
         }
     }
 
+    return new Uint8ClampedArray(finalGray);
+}
+
+export function processImage({
+    onStampUpdate, onDimensionUpdate, forceFullPipeline = false, reusePreparedSketch = false
+} = {}) {
+    if (!state.sourceCanvasSafe) return;
+    if (processRafId !== null) {
+        cancelAnimationFrame(processRafId);
+        processRafId = null;
+    }
+    pauseSketchPreparation();
+    const frame = refreshPhotoFrame();
+    if (!reusePreparedSketch || sketchPreparation?.frame !== frame) sketchPreparation = undefined;
+    if (!forceFullPipeline && state.currentTab === 'photo') {
+        isSketchDirty = true;
+        prepareSketchWhileIdle();
+        onDimensionUpdate?.();
+        return;
+    }
+
+    const { width: w, height: h } = frame;
+    const steps = sketchPreparation?.steps ?? buildSketch(frame);
+    let gray = sketchPreparation?.result;
+    if (!gray) {
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        gray = next.value;
+    }
+    sketchPreparation = undefined;
+    isSketchDirty = false;
     if (els.sketchCanvas.width !== w) els.sketchCanvas.width = w;
     if (els.sketchCanvas.height !== h) els.sketchCanvas.height = h;
-    state.lastSketchGray = Uint8ClampedArray.from(finalGray);
+    state.lastSketchGray = gray;
     state.sketchEraseHistory = [];
 
     redrawSketchAndEngraveFromGray(onStampUpdate);

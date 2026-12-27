@@ -45,7 +45,8 @@ export function getEditedForegroundMask(width, height) {
     applyCanvasRotation(ctx, width, height);
     ctx.drawImage(source, 0, 0, state.sourceCanvasSafe.width, state.sourceCanvasSafe.height);
     const pixels = ctx.getImageData(0, 0, width, height).data;
-    const alpha = Uint8ClampedArray.from({ length: width * height }, (_, index) => pixels[index * 4 + 3]);
+    const alpha = new Uint8ClampedArray(width * height);
+    for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
     region.foreground = { key, alpha };
     return alpha;
 }
