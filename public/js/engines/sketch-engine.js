@@ -1,12 +1,14 @@
 import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
-import { SUB_PARTS, LM_POLYGONS, getMarionettePolygons } from '../config/parts-config.js';
+import { SUB_PARTS, LM_POLYGONS, EYE_LANDMARKS, getMarionettePolygons } from '../config/parts-config.js';
 import { boxBlurGray, getCachedPartMask, getCachedFgMask, getCachedPolyGroupMask, getMaskBounds, applyCanvasRotation } from './mask-engine.js';
 import { buildFilteredSourceCanvas } from './photo-engine.js';
 import { getEditedForegroundMask } from './region-edits.js';
 import { getControlMaskSize } from './control-mask-size.js';
 import { getVisibleAccessoryMask } from './face-accessory.js';
 import { buildEngraveInk } from './engrave-controls.js';
+import { isAiOptimized, updateEngraveOptimization, updateSketchOptimization } from './optimization.js';
+import { cleanOptimizedSketchTones } from './sketch-tone.js';
 
 let processRafId = null;
 let isSketchDirty = false;
@@ -22,7 +24,7 @@ export function scheduleProcessImage(callbacks) {
 }
 
 export function syncPendingSketchIfNeeded(callbacks) {
-    if (isSketchDirty && state.sourceCanvasSafe) {
+    if ((isSketchDirty || processRafId !== null) && state.sourceCanvasSafe) {
         processImage({ ...callbacks, forceFullPipeline: true });
     }
 }
@@ -79,13 +81,8 @@ function buildPupilToneMap(w, h) {
     ctx.save();
     applyCanvasRotation(ctx, w, h);
 
-    const eyeSpecs = Array.of(
-        { poly: LM_POLYGONS.eyesL, irisCenter: 468, irisEdges: Array.of(469, 470, 471, 472), inner: 133, outer: 33 },
-        { poly: LM_POLYGONS.eyesR, irisCenter: 473, irisEdges: Array.of(474, 475, 476, 477), inner: 362, outer: 263 }
-    );
-
     state.detectedFaces.forEach((lm) => {
-        eyeSpecs.forEach((spec) => {
+        EYE_LANDMARKS.forEach((spec) => {
             const pIn = lm.at(spec.inner);
             const pOut = lm.at(spec.outer);
             const eyeW = Math.hypot((pOut.x - pIn.x) * origW, (pOut.y - pIn.y) * origH);
@@ -303,6 +300,7 @@ export function syncPendingEngravePreview() {
 
 export function renderEngravePreview(refreshStampImage = true, onStampUpdate = null) {
     if (!state.engraveGray) return;
+    updateEngraveOptimization(state.lastSketchGray);
     const w = els.sketchCanvas.width;
     const h = els.sketchCanvas.height;
     const threshold = state.svgThresh;
@@ -316,8 +314,10 @@ export function renderEngravePreview(refreshStampImage = true, onStampUpdate = n
     const ctx = els.engraveCanvas.getContext('2d');
     const image = ctx.createImageData(w, h);
 
-    state.engraveInk = buildEngraveInk(state.engraveGray, w, h, threshold,
-        () => els.origCanvas.getContext('2d').getImageData(0, 0, w, h).data);
+    if (refreshStampImage || !state.engraveInk) {
+        state.engraveInk = buildEngraveInk(state.engraveGray, w, h, threshold,
+            () => els.origCanvas.getContext('2d').getImageData(0, 0, w, h).data, isAiOptimized('engrave'));
+    }
 
     for (let i = 0; i < state.engraveInk.length; i++) {
         if (state.engraveInk[i]) continue;
@@ -330,12 +330,10 @@ export function renderEngravePreview(refreshStampImage = true, onStampUpdate = n
     ctx.putImageData(image, 0, 0);
     els.engraveCanvas.dispatchEvent(new Event('faceline:engrave-redrawn'));
 
-    if (refreshStampImage) {
-        state.stampGray = new Uint8ClampedArray(state.engraveInk);
-        state.stampEraseHistory = [];
-        if (onStampUpdate) onStampUpdate();
-    }
+    if (refreshStampImage) onStampUpdate?.();
 }
+
+let engraveGeometry;
 
 export function redrawSketchAndEngraveFromGray(onStampUpdate = null) {
     if (!state.lastSketchGray) return;
@@ -358,12 +356,19 @@ export function redrawSketchAndEngraveFromGray(onStampUpdate = null) {
 
     state.engraveGray = new Uint8ClampedArray(state.lastSketchGray);
     state.engraveEraseHistory = [];
-    state.engraveErased = null;
+    const angle = state.photoPartConfigs.all.angle;
+    if (engraveGeometry?.photo !== state.sourceCanvasSafe || engraveGeometry.width !== w ||
+        engraveGeometry.height !== h || engraveGeometry.angle !== angle) state.engraveErased = null;
+    engraveGeometry = { photo: state.sourceCanvasSafe, width: w, height: h, angle };
     renderEngravePreview(true, onStampUpdate);
 }
 
 export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeline = false } = {}) {
     if (!state.sourceCanvasSafe) return;
+    if (processRafId !== null) {
+        cancelAnimationFrame(processRafId);
+        processRafId = null;
+    }
     const filteredSrc = buildFilteredSourceCanvas();
     const w = filteredSrc.width;
     const h = filteredSrc.height;
@@ -416,6 +421,7 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
     }
 
     isSketchDirty = false;
+    updateSketchOptimization(origData, grayOrig, w, h);
     const baseGray = computeSketchGrayMap(grayOrig, w, h, state.partConfigs.all);
     const finalGray = new Float32Array(baseGray);
 
@@ -447,6 +453,9 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
             }
         });
     }
+
+    const accessoryMask = getVisibleAccessoryMask(w, h);
+    if (isAiOptimized('sketch')) cleanOptimizedSketchTones(finalGray, w, h, accessoryMask);
 
     if (state.detectedFaces) {
         const wBlurRad = Math.max(4, Math.round(origW * 0.01));
@@ -480,7 +489,6 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
     }
 
     // 장신구에는 공통 스케치 스타일만 적용하고 얼굴 부위별 보정은 제외한다.
-    const accessoryMask = getVisibleAccessoryMask(w, h);
     if (accessoryMask) {
         for (let i = 0; i < finalGray.length; i++) {
             finalGray[i] += (baseGray[i] - finalGray[i]) * (accessoryMask[i] / 255);

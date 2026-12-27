@@ -163,6 +163,25 @@
     cursor: grabbing;
 }
 
+.container[data-eraser-active="true"] .slider-viewport,
+.container[data-tab="coloring"][data-coloring-brush="true"] .slider-viewport {
+    touch-action: none;
+}
+
+.coloring-brush-guide {
+    position: absolute;
+    z-index: 1;
+    border: 1px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #0f172a;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+}
+
+.slider-viewport:has(> .coloring-brush-guide:not([hidden])) {
+    cursor: none;
+}
+
 .slider-track {
     display: flex;
     width: 100%;
@@ -372,7 +391,19 @@ canvas {
 }
 
 .vector-canvas-wrap {
+    --image-view-height: max(280px, 56vh);
     position: relative;
+    height: var(--image-view-height);
+    padding-top: calc(var(--image-view-height) * 0.1);
+    align-items: flex-end;
+}
+
+.vector-canvas-wrap > canvas:first-child {
+    max-height: 100%;
+}
+
+.vector-canvas-wrap > :is(.canvas-vector-preview, .part-mask-preview, .region-editor-layer) {
+    top: auto;
 }
 
 .canvas-vector-preview {

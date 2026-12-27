@@ -3,21 +3,24 @@ import { els, setupCarouselControls } from './core/dom.js';
 import { TAB_BY_IDX } from './config/tab-config.js';
 import { PHOTO_SLIDERS_BY_PART, SKETCH_SLIDERS, ENGRAVE_SLIDER, ENGRAVE_SLIDERS_BY_PART } from './config/sliders-config.js';
 import { createControlCard, renderSingleBoxSlider } from './ui/slider-factory.js';
-import { initAI, runAiDetection, applyRecommendedPhotoSettings, analyzeAndOptimizeConfigs } from './engines/ai-engine.js';
+import { initAI, runAiDetection } from './engines/ai-engine.js';
+import { clearAiOptimizations, isAiOptimized, recordManualSetting, setAiOptimization } from './engines/optimization.js';
 import { scheduleProcessImage, syncPendingSketchIfNeeded, processImage, renderEngravePreview, scheduleEngravePreview, syncPendingEngravePreview } from './engines/sketch-engine.js';
 import { ensureImageStampLayer, renderStampPreview } from './engines/stamp-engine.js';
 import { clearAllOverlays, endErase, syncEraserSizeByTab, updateEraserSize, undoErase } from './engines/eraser-engine.js';
 import { initViewportEvents, resetCanvasZoom, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
 import { renderStampLayerRows, initStampUIEvents } from './ui/stamp-ui.js';
-import { initExportEvents } from './exporter.js';
-import { hasFaceAccessoryCandidate } from './engines/face-accessory.js';
+import { initExportEvents, syncExportButtons } from './exporter.js';
+import { getVisibleAccessoryMask, hasFaceAccessoryCandidate } from './engines/face-accessory.js';
 import { initRegionEditor } from './ui/region-editor.js';
 import { initPartMaskPreview } from './ui/part-mask-preview.js';
 import { resetControlMaskSizes } from './engines/control-mask-size.js';
 import { renderColoringPage } from './engines/coloring-page.js';
 import { initColoringPalette } from './ui/coloring-palette.js';
+import { choosePhotoArea } from './ui/photo-crop.js';
 const faceAccessoryLabel = document.getElementById('faceAccessoryLabel');
 const regionEditorPanel = document.getElementById('regionEditor');
+const coloringRefreshBtn = document.getElementById('coloringRefreshBtn');
 
 function syncBackgroundCheckboxAvailability() {
     const editing = !regionEditorPanel.hidden;
@@ -50,12 +53,25 @@ const processCallbacks = {
 };
 
 function syncColoringPreview() {
-    const active = isColoringPreview();
-    if (active && coloringDirty && state.engraveInk) {
-        renderColoringPage(els.engraveCanvas, els.coloringCanvas, state.sourceCanvasSafe);
-        coloringDirty = false;
-    }
+    if (!isColoringPreview() || !coloringDirty || !state.engraveInk) return true;
+    const { width, height } = els.engraveCanvas;
+    const refreshed = renderColoringPage(els.engraveCanvas, els.coloringCanvas, state.sourceCanvasSafe, {
+        angle: state.photoPartConfigs.all.angle || 0,
+        excluded: isAiOptimized('coloring') ? getVisibleAccessoryMask(width, height) : null,
+        confirmRefresh: () => window.confirm(
+            '새 윤곽선을 적용하면 기존 채우기 색이 지워집니다. 브러시로 칠한 부분은 유지됩니다. 적용할까요?'
+        )
+    });
+    coloringDirty = false;
+    coloringRefreshBtn.hidden = refreshed;
+    return refreshed;
 }
+
+coloringRefreshBtn.addEventListener('click', () => {
+    coloringDirty = true;
+    syncColoringPreview();
+    updateDimensionDisplay();
+});
 
 els.engraveCanvas.addEventListener('faceline:engrave-redrawn', () => {
     coloringDirty = true;
@@ -94,6 +110,7 @@ function renderDynamicControlSliders() {
             const curVal = configs[state.currentPart][item.key];
             const card = createControlCard(item, curVal, (newVal) => {
                 configs[state.currentPart][item.key] = newVal;
+                recordManualSetting(state.currentTab, state.currentPart, item.key);
                 if (state.currentPart !== 'all' && !enabled[state.currentPart]) {
                     enabled[state.currentPart] = true;
                     const chk = document.querySelector(`.part-enable[data-part="${state.currentPart}"]`);
@@ -126,8 +143,10 @@ function renderDynamicControlSliders() {
             const card = createControlCard(resolvedItem, curVal, (newVal) => {
                 if (isPhotoAll) {
                     state.photoPartConfigs.all[item.key] = newVal;
+                    recordManualSetting('photo', 'all', item.key);
                 } else {
                     state.partConfigs[state.currentPart][item.key] = newVal;
+                    recordManualSetting('sketch', state.currentPart, item.key);
                     if (state.currentPart !== 'all' && !state.partEnabled[state.currentPart]) {
                         state.partEnabled[state.currentPart] = true;
                         const chk = document.querySelector(`.part-enable[data-part="${state.currentPart}"]`);
@@ -202,6 +221,7 @@ function renderDynamicControlSliders() {
 function renderEngraveThreshSlider() {
     renderSingleBoxSlider(els.svgThreshBox, ENGRAVE_SLIDER, state.svgThresh, (newVal) => {
         state.svgThresh = newVal;
+        recordManualSetting('engrave', 'all', 'svgThresh');
         renderEngravePreview(true, processCallbacks.onStampUpdate);
     });
 }
@@ -258,6 +278,8 @@ function goToSlide(idx) {
     syncPendingEngravePreview();
 
     els.appContainer.dataset.tab = tabCfg.id;
+    syncAiButton();
+    syncExportButtons();
     els.appContainer.dataset.showParts = String(tabCfg.showAdjustList);
     const hideEraser = !tabCfg.showEraser || ((tabCfg.id === 'stamp' || tabCfg.id === 'coloring') && !state.sourceCanvasSafe);
     els.appContainer.dataset.showEraser = String(!hideEraser);
@@ -292,22 +314,6 @@ function goToSlide(idx) {
 // ==========================================
 // 파일 업로드 및 모바일 안전 디코딩 파이프라인
 // ==========================================
-function normalizeImageToSafeCanvas(img, maxDim) {
-    let w = img.naturalWidth || img.width;
-    let h = img.naturalHeight || img.height;
-    if (!w || !h) return null;
-    if (w > maxDim || h > maxDim) {
-        const r = Math.min(maxDim / w, maxDim / h);
-        w = Math.round(w * r);
-        h = Math.round(h * r);
-    }
-    const cvs = document.createElement('canvas');
-    cvs.width = w;
-    cvs.height = h;
-    cvs.getContext('2d').drawImage(img, 0, 0, w, h);
-    return cvs;
-}
-
 function loadImageViaObjectUrl(blob) {
     return new Promise((resolve, reject) => {
         const objUrl = URL.createObjectURL(blob);
@@ -316,6 +322,53 @@ function loadImageViaObjectUrl(blob) {
         img.onerror = () => { URL.revokeObjectURL(objUrl); reject(new Error('decode')); };
         img.src = objUrl;
     });
+}
+
+async function decodePhoto(file) {
+    if (window.createImageBitmap) {
+        try {
+            return await createImageBitmap(file);
+        } catch {
+            // 브라우저의 이미지 요소와 HEIC 변환을 이어서 시도한다.
+        }
+    }
+    try {
+        return await loadImageViaObjectUrl(file);
+    } catch (error) {
+        const isHeic = /heic|heif/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
+        if (!isHeic) throw error;
+        if (!window.heic2any) {
+            await new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = './dist/heic2any.min.js';
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        }
+        const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+        return loadImageViaObjectUrl(Array.isArray(converted) ? converted.at(0) : converted);
+    }
+}
+
+async function preparePhoto(file, maxDim) {
+    const image = await decodePhoto(file);
+    try {
+        const width = image.naturalWidth || image.width;
+        const height = image.naturalHeight || image.height;
+        if (!width || !height) throw new Error('이미지 크기를 읽을 수 없습니다.');
+        const crop = await choosePhotoArea(image, width, height);
+        if (!crop) return null;
+
+        const scale = Math.min(1, maxDim / Math.max(crop.width, crop.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(crop.width * scale));
+        canvas.height = Math.max(1, Math.round(crop.height * scale));
+        canvas.getContext('2d').drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    } finally {
+        image.close?.();
+    }
 }
 
 async function loadSelectedFile(file) {
@@ -328,64 +381,20 @@ async function loadSelectedFile(file) {
 
     try {
         const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 768;
-        const maxDim = isMobile ? 800 : 1100;
-        let safeCvs = null;
-
-        if (window.createImageBitmap) {
-            try {
-                const bmp = await createImageBitmap(file, { resizeWidth: maxDim, resizeQuality: 'high' })
-                    .catch(() => createImageBitmap(file));
-                let w = bmp.width, h = bmp.height;
-                if (w > 0 && h > 0) {
-                    if (w > maxDim || h > maxDim) {
-                        const r = Math.min(maxDim / w, maxDim / h);
-                        w = Math.round(w * r);
-                        h = Math.round(h * r);
-                    }
-                    safeCvs = document.createElement('canvas');
-                    safeCvs.width = w;
-                    safeCvs.height = h;
-                    safeCvs.getContext('2d').drawImage(bmp, 0, 0, w, h);
-                    if (bmp.close) bmp.close();
-                }
-            } catch (e) {
-                safeCvs = null;
-            }
-        }
-
-        if (!safeCvs) {
-            let loadedImg = null;
-            try {
-                loadedImg = await loadImageViaObjectUrl(file);
-            } catch (e) {
-                const isHeic = /heic|heif/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
-                if (!isHeic) throw e;
-                if (!window.heic2any) {
-                    await new Promise((res, rej) => {
-                        const s = document.createElement('script');
-                        s.src = './dist/heic2any.min.js';
-                        s.onload = res;
-                        s.onerror = rej;
-                        document.head.appendChild(s);
-                    });
-                }
-                const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-                loadedImg = await loadImageViaObjectUrl(Array.isArray(converted) ? converted.at(0) : converted);
-            }
-            safeCvs = normalizeImageToSafeCanvas(loadedImg, maxDim);
-        }
-
-        if (!safeCvs) return alert('이미지 크기를 읽을 수 없습니다.');
+        const safeCvs = await preparePhoto(file, isMobile ? 800 : 1100);
+        if (!safeCvs) return;
 
         // 업로드 직후에는 AI 좌표만 추출하고 보정 값은 모두 초기 상태(0)로 유지
         state.sourceCanvasSafe = safeCvs;
         state.showFaceAccessories = true;
         faceAccessoryLabel.classList.remove('active');
-        state.aiRecommendedConfigs = null;
-        els.aiOptimize.classList.remove('active'); // 새 사진 업로드 시 선택 표시 초기화
+        clearAiOptimizations();
+        coloringRefreshBtn.hidden = true;
+        coloringDirty = true;
+        state.lastSketchGray = state.engraveGray = state.engraveInk = state.stampGray = state.stampLayoutGray = null;
         invalidateImageCaches();
         initPhotoConfigs();
-        initSketchConfigs(false);
+        initSketchConfigs();
         initEngraveConfigs();
         els.bgRemoveChk.checked = false;
         els.bgRemoveLabel.classList.remove('active');
@@ -398,14 +407,14 @@ async function loadSelectedFile(file) {
 
         goToSlide(0); // 사진 탭으로 이동
 
-        // 1. AI 분석 전에 원본 사진 먼저 표시
+        // 1. AI 분석 전에 선택한 사진 영역을 먼저 표시
         els.origCanvas.width = safeCvs.width;
         els.origCanvas.height = safeCvs.height;
 
         const previewCtx = els.origCanvas.getContext('2d');
         previewCtx.drawImage(safeCvs, 0, 0);
 
-                updateDimensionDisplay();
+        updateDimensionDisplay();
 
         // 2. AI 분석중 문구 표시
         els.fileText.textContent = 'AI 분석중...';
@@ -487,8 +496,8 @@ els.svgColorPicker.addEventListener('input', (e) => setInkColor(e.target.value))
 function setEraserMode(enabled) {
     state.eraserMode = enabled;
     els.eraserToggleBtn.classList.toggle('active', enabled);
-    els.sliderViewport.style.cursor = enabled ? 'none' : 'grab';
-    els.sliderViewport.style.touchAction = enabled ? 'none' : 'pan-y';
+    els.sliderViewport.style.cursor = enabled ? 'none' : '';
+    els.appContainer.dataset.eraserActive = String(enabled);
     document.querySelectorAll('.slide-tab, .dot').forEach((tabButton) => {
         tabButton.disabled = enabled;
     });
@@ -516,75 +525,75 @@ document.querySelectorAll('#eraserSection .step-tri-btn').forEach((btn) => {
 });
 els.eraserUndoBtn.addEventListener('click', undoErase);
 
-// AI 최적화 실행 (선택 유지 상태 없이 일회성 분석·적용)
-// AI 최적화 토글 (누르면 AI 최적화 적용 + 파란색 켜짐 / 다시 누르면 기본값 복원 + 파란색 꺼짐)
-// AI 최적화 토글 (누르면 AI 최적화 적용 / 다시 누르면 현재 탭 보정값만 기본값으로 복원 - 무한 반복 가능)
-// AI 최적화 토글 (누르면 AI 최적화 적용 / 다시 누르면 기본값 복원 - 무한 반복 가능)
+function syncAiButton() {
+    const enabled = isAiOptimized(state.currentTab);
+    els.aiOptimize.classList.toggle('active', enabled);
+    els.aiOptimize.setAttribute('aria-pressed', String(enabled));
+}
+
 els.aiOptimize.addEventListener('click', () => {
     if (!state.sourceCanvasSafe) return alert('먼저 사진을 선택해 주세요.');
 
-    const isAlreadyActive = els.aiOptimize.classList.contains('active');
-    if (isAlreadyActive) {
-        els.reset.click();
-        return;
-    }
-
-    state.aiRecommendedConfigs = null;
-
-    if (state.currentTab === 'photo') {
-        applyRecommendedPhotoSettings();
-    } else {
-        analyzeAndOptimizeConfigs();
-        state.svgThresh = state.aiRecommendedThresh || 185;
-        if (state.currentTab === 'engrave') renderEngraveThreshSlider();
-    }
-
-    syncPartToggles();
-    syncUIWithCurrentPart();
-    processImage({ ...processCallbacks, forceFullPipeline: true });
-    if (state.currentTab === 'stamp') {
-        renderStampLayerRows();
+    const tab = state.currentTab;
+    const enabled = !isAiOptimized(tab);
+    setAiOptimization(tab, enabled);
+    if (tab === 'coloring') {
+        const wasPending = !coloringRefreshBtn.hidden;
+        coloringDirty = true;
+        if (!syncColoringPreview()) {
+            setAiOptimization(tab, !enabled);
+            coloringRefreshBtn.hidden = !wasPending;
+        }
+        updateDimensionDisplay();
+    } else if (tab === 'stamp') {
         renderStampPreview(updateDimensionDisplay);
+    } else if (tab === 'engrave') {
+        syncPendingSketchIfNeeded(processCallbacks);
+        syncPendingEngravePreview();
+        renderEngravePreview(true, processCallbacks.onStampUpdate);
+        syncUIWithCurrentPart();
+        renderEngraveThreshSlider();
+    } else {
+        processImage({ ...processCallbacks, forceFullPipeline: true });
+        syncUIWithCurrentPart();
     }
-    els.aiOptimize.classList.add('active');
+    syncAiButton();
 });
 
 // 기본값 초기화 (모든 탭에서 즉각 원본/기본값으로 복원 및 전체 파이프라인 갱신)
 els.reset.addEventListener('click', () => {
     partMaskPreview.clearSelection();
-    resetControlMaskSizes(state.currentTab === 'stamp' ? 'sketch' : state.currentTab);
-    els.aiOptimize.classList.remove('active');
-    state.aiRecommendedConfigs = null;
+    resetControlMaskSizes(state.currentTab);
+    clearAiOptimizations(state.currentTab);
+    syncAiButton();
     clearAllOverlays();
     resetCanvasZoom();
 
     if (state.currentTab === 'stamp') {
-        initSketchConfigs(false);
-        state.svgThresh = ENGRAVE_SLIDER.defaultValue;
+        state.stampErased = null;
+        state.stampEraseHistory = [];
         state.stampLayers = Array.of();
         ensureImageStampLayer();
         state.activeStampLayerId = state.stampLayers.at(0).id;
         state.stampInvert = false;
         els.stampInvertBtn.classList.remove('active');
         state.stampColor = '#000000';
-        if (state.sourceCanvasSafe) {
-            processImage({ ...processCallbacks, forceFullPipeline: true });
-        }
         renderStampLayerRows();
         renderStampPreview(updateDimensionDisplay);
         return;
     }
 
     if (state.currentTab === 'engrave') {
-        initSketchConfigs(false);
         initEngraveConfigs();
         state.svgThresh = ENGRAVE_SLIDER.defaultValue;
+        state.engraveErased = null;
+        state.engraveEraseHistory = [];
         syncPartToggles();
         syncUIWithCurrentPart();
         renderEngraveThreshSlider();
         setInkColor('#000000');
         if (state.sourceCanvasSafe) {
-            processImage({ ...processCallbacks, forceFullPipeline: true });
+            renderEngravePreview(true, processCallbacks.onStampUpdate);
         }
         return;
     }
@@ -601,7 +610,7 @@ els.reset.addEventListener('click', () => {
             c.checked = Boolean(state.photoPartEnabled[c.dataset.part]);
         });
     } else {
-        initSketchConfigs(false);
+        initSketchConfigs();
         document.querySelectorAll('.part-enable').forEach((c) => {
             c.checked = Boolean(state.partEnabled[c.dataset.part]);
         });
@@ -640,6 +649,8 @@ regionEditor.sync();
 initViewportEvents({ onGoToSlide: goToSlide, onRenderStampRows: renderStampLayerRows });
 initStampUIEvents();
 initExportEvents();
-initColoringPalette();
+initColoringPalette(() => {
+    if (state.eraserMode) setEraserMode(false);
+});
 goToSlide(state.currentSlide);
 initAI();

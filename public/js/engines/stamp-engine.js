@@ -1,6 +1,8 @@
 import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
 import { STAMP_FONTS } from '../config/stamp-config.js';
+import { isAiOptimized, optimizeStampInk } from './optimization.js';
+import { getVisibleAccessoryMask } from './face-accessory.js';
 
 export const getImageStampLayer = () => state.stampLayers.find((l) => l.type === 'image') || null;
 export const getActiveStampLayer = () => state.stampLayers.find((l) => l.id === state.activeStampLayerId) || null;
@@ -182,8 +184,37 @@ export function createStampExportCanvas() {
     return canvas;
 }
 
+let stampInput;
+
+function syncStampInk(scalePct) {
+    const { engraveInk: ink, sourceCanvasSafe: photo, stampErased: erased } = state;
+    if (!ink) return;
+    const { width, height } = els.engraveCanvas;
+    const angle = state.photoPartConfigs.all.angle;
+    const mode = isAiOptimized('stamp') ? (scalePct <= 80 ? 'small' : 'regular') : 'off';
+    const sameGeometry = stampInput?.photo === photo && stampInput.width === width &&
+        stampInput.height === height && stampInput.angle === angle;
+    if (sameGeometry && stampInput.ink === ink && stampInput.mode === mode && stampInput.erased === erased) return;
+    if (!sameGeometry) {
+        state.stampErased = null;
+        state.stampEraseHistory = [];
+    }
+    const layout = ink.slice();
+    const optimized = mode === 'off' ? layout : optimizeStampInk(ink, width, height, scalePct, getVisibleAccessoryMask(width, height));
+    if (state.stampErased) {
+        for (let i = 0; i < layout.length; i++) {
+            if (!state.stampErased[i]) continue;
+            layout[i] = optimized[i] = 255;
+        }
+    }
+    state.stampGray = optimized;
+    state.stampLayoutGray = layout;
+    stampInput = { photo, width, height, angle, mode, ink, erased: state.stampErased };
+}
+
 function drawStamp(canvas) {
     const imgLayer = ensureImageStampLayer();
+    syncStampInk(imgLayer.scalePct);
     const hasImage = Boolean(state.stampGray && els.engraveCanvas.width > 0);
     const activeColor = state.stampColor;
 
@@ -261,6 +292,8 @@ function drawStamp(canvas) {
                     iImg.data[idx + 1] = gCol;
                     iImg.data[idx + 2] = bCol;
                     iImg.data[idx + 3] = 255;
+                }
+                if (state.stampLayoutGray[i] === 0) {
                     if (x < inkMinX) inkMinX = x;
                     if (x > inkMaxX) inkMaxX = x;
                     if (y < inkMinY) inkMinY = y;

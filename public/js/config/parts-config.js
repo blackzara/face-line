@@ -76,6 +76,11 @@ export const LM_POLYGONS = {
     nasolabialR:      toNums('279,429,420,437,355,371,423,426,436,432,422,287,410,322,391,327,294')
 };
 
+export const EYE_LANDMARKS = [
+    { poly: LM_POLYGONS.eyesL, irisCenter: 468, irisEdges: [469, 470, 471, 472], inner: 133, outer: 33 },
+    { poly: LM_POLYGONS.eyesR, irisCenter: 473, irisEdges: [474, 475, 476, 477], inner: 362, outer: 263 }
+];
+
 // 입꼬리에서 바깥쪽으로는 입 너비, 아래쪽으로는 입에서 턱끝까지의 거리를 기준으로 잡는다.
 const MARIONETTE_BAND = [
     [0.03, 0.03], [0.10, 0.02], [0.17, 0.13], [0.22, 0.42],

@@ -1,7 +1,7 @@
-import { state, initSketchConfigs, initPhotoConfigs, invalidateImageCaches } from '../core/state.js';
+import { state, invalidateImageCaches } from '../core/state.js';
 import { els } from '../core/dom.js';
 import { ALL_PARTS, SVG_PART_DEFAULTS, LM_POLYGONS, getMarionettePolygons } from '../config/parts-config.js';
-import { getCachedPartMask, getCachedPolyGroupMask } from './mask-engine.js';
+import { getCachedPartMask } from './mask-engine.js';
 
 export async function initAI() {
     try {
@@ -121,7 +121,7 @@ function getPixelRegionStats(gray, data, w, h, points, mask) {
 /**
  * 귀 영역의 헤어 가림 여부 및 노출 비율·홍조 진단 (피부색 + 헤어 마스크 교차 판별)
  */
-function analyzeEarVisibilityAndRedness(data, w, h, lm, cheekRedness) {
+function analyzeEarVisibilityAndRedness(data, w, h, lm, cheekRedness, hairMask = null) {
     const p234 = lm.at(234), p454 = lm.at(454), p10 = lm.at(10), p152 = lm.at(152);
     const faceW = Math.hypot((p454.x - p234.x) * w, (p454.y - p234.y) * h);
     const faceH = Math.hypot((p152.x - p10.x) * w, (p152.y - p10.y) * h);
@@ -149,13 +149,15 @@ function analyzeEarVisibilityAndRedness(data, w, h, lm, cheekRedness) {
                 totalSamples++;
 
                 // 헤어 마스크(1)가 덮고 있으면 제외
-                if (state.segMaskRaw && state.segMaskW > 0 && state.segMaskH > 0) {
+                if (hairMask?.[yy * w + xx] >= 128) continue;
+                if (!hairMask && state.segMaskRaw && state.segMaskW > 0 && state.segMaskH > 0) {
                     const sx = Math.min(state.segMaskW - 1, Math.floor((xx / w) * state.segMaskW));
                     const sy = Math.min(state.segMaskH - 1, Math.floor((yy / h) * state.segMaskH));
                     if (state.segMaskRaw[sy * state.segMaskW + sx] === 1) continue;
                 }
 
                 const idx4 = (yy * w + xx) * 4;
+                if (data[idx4 + 3] < 128) continue;
                 const r = data[idx4], g = data[idx4 + 1], b = data[idx4 + 2];
                 // 피부톤 범위 판별 (YCbCr 근사)
                 const isSkinTone = (r > 65 && g > 40 && b > 25 && r > g && r > b && Math.abs(r - g) > 10);
@@ -179,9 +181,9 @@ function analyzeEarVisibilityAndRedness(data, w, h, lm, cheekRedness) {
 /**
  * [2단계] 원본 사진(Color) 정밀 진단 -> 사진 탭 최적화
  */
-export function applyRecommendedPhotoSettings() {
+export function recommendPhotoSettings() {
     if (!state.sourceCanvasSafe) return;
-    initPhotoConfigs();
+    const configs = Object.fromEntries(ALL_PARTS.map((part) => [part, {}]));
 
     const w = state.sourceCanvasSafe.width;
     const h = state.sourceCanvasSafe.height;
@@ -203,27 +205,26 @@ export function applyRecommendedPhotoSettings() {
     // 노출 상태에 따라 어두운 사진만 밝기를 보정하고, 이미 밝은 사진은 과노출 방지
     if (avgLuma < 138) {
         const darkFactor = clamp((138 - avgLuma) / 70, 0, 1);
-        state.photoPartConfigs.all.filter = 'brightSoft';
-        state.photoPartConfigs.all.bright = Math.round(102 + darkFactor * 18);
-        state.photoPartConfigs.all.contrast = 104;
+        configs.all.filter = 'brightSoft';
+        configs.all.bright = Math.round(102 + darkFactor * 18);
+        configs.all.contrast = 104;
     } else {
-        state.photoPartConfigs.all.filter = 'none';
-        state.photoPartConfigs.all.bright = 100;
-        state.photoPartConfigs.all.contrast = 102;
+        configs.all.filter = 'none';
+        configs.all.bright = 100;
+        configs.all.contrast = 102;
     }
-    state.photoPartConfigs.all.sharp = 12;
+    configs.all.sharp = 12;
 
     if (state.detectedFaces && state.detectedFaces.length > 0) {
         const lm = state.detectedFaces.at(0);
         const cheekStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.cheeksL.concat(LM_POLYGONS.cheeksR));
-        const foreheadStats = getPixelRegionStats(gray, data, w, h, null, getCachedPartMask('forehead', w, h));
+        const foreheadStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.forehead);
         const glabellaStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.glabella);
         const eyeWrinkleStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.crowFeetL.concat(LM_POLYGONS.crowFeetR));
         const underEyeStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.underEyeL.concat(LM_POLYGONS.underEyeR));
         const nasolabialStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.nasolabialL.concat(LM_POLYGONS.nasolabialR));
-        const marionetteMask = getCachedPolyGroupMask('marionette', getMarionettePolygons, w, h, Math.max(3, Math.round(w * 0.007)));
-        const marionetteStats = getPixelRegionStats(gray, data, w, h, getMarionettePolygons(lm, w, h).flat(), marionetteMask);
-        const chinStats = getPixelRegionStats(gray, data, w, h, null, getCachedPartMask('chinJawline', w, h, 'photo'));
+        const marionetteStats = getPixelRegionStats(gray, data, w, h, getMarionettePolygons(lm, w, h).flat(), null);
+        const chinStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.chin);
 
         // 실제 피부 질감(texture)에 비례한 스무딩 & 톤업 (깨끗한 피부는 최소 보정)
         const skinTex = cheekStats ? cheekStats.texture : 8;
@@ -232,107 +233,96 @@ export function applyRecommendedPhotoSettings() {
         const toneAmt = step5(clamp(8 + skinDarkness * 22, 5, 30));
 
         Array.of('cheeks', 'forehead', 'chin', 'nose').forEach((p) => {
-            state.photoPartConfigs[p].smooth = smoothAmt;
-            state.photoPartConfigs[p].toneup = toneAmt;
+            configs[p].smooth = smoothAmt;
+            configs[p].toneup = toneAmt;
         });
 
         // 주름 깊이(고주파 질감) 실측 기반 자동 완화
         const calcWrinkleAmt = (st) => st ? step5(clamp(((st.texture - 5.0) / 13) * 45, 0, 45)) : 15;
-        state.photoPartConfigs.forehead.foreheadWrinkle = calcWrinkleAmt(foreheadStats);
-        state.photoPartConfigs.eyebrows.glabellaWrinkle = calcWrinkleAmt(glabellaStats);
-        state.photoPartConfigs.eyes.eyeWrinkle = calcWrinkleAmt(eyeWrinkleStats);
-        state.photoPartConfigs.nose.nasolabialSmooth = calcWrinkleAmt(nasolabialStats);
-        state.photoPartConfigs.mouth.marionetteSmooth = calcWrinkleAmt(marionetteStats);
+        configs.forehead.foreheadWrinkle = calcWrinkleAmt(foreheadStats);
+        configs.eyebrows.glabellaWrinkle = calcWrinkleAmt(glabellaStats);
+        configs.eyes.eyeWrinkle = calcWrinkleAmt(eyeWrinkleStats);
+        configs.nose.nasolabialSmooth = calcWrinkleAmt(nasolabialStats);
+        configs.mouth.marionetteSmooth = calcWrinkleAmt(marionetteStats);
 
         // 다크서클 완화 (볼 대비 눈밑 명도 차이 측정)
         if (cheekStats && underEyeStats) {
             const dcDiff = Math.max(0, cheekStats.avg - underEyeStats.avg);
-            state.photoPartConfigs.eyes.toneup = step5(clamp((dcDiff / 32) * 35, 0, 35));
+            configs.eyes.toneup = step5(clamp((dcDiff / 32) * 35, 0, 35));
         }
 
         // 눈 · 눈썹 · 입 · 턱 · 목 · 머리
-        state.photoPartConfigs.eyes.sharp = 22;
-        state.photoPartConfigs.eyes.contrast = 110;
-        state.photoPartConfigs.eyebrows.contrast = 108;
-        state.photoPartConfigs.eyebrows.sharp = 15;
+        configs.eyes.sharp = 22;
+        configs.eyes.contrast = 110;
+        configs.eyebrows.contrast = 108;
+        configs.eyebrows.sharp = 15;
 
-        state.photoPartConfigs.mouth.tint = 18;
-        state.photoPartConfigs.mouth.whiten = 15;
-        state.photoPartConfigs.mouth.smile = 10;
+        configs.mouth.tint = 18;
+        configs.mouth.whiten = 15;
+        configs.mouth.smile = 10;
 
         if (chinStats && chinStats.contrast < 85) {
-            state.photoPartConfigs.chin.shade = -15;
+            configs.chin.shade = -15;
         }
-        state.photoPartConfigs.neck.smooth = Math.max(10, smoothAmt - 5);
-        state.photoPartConfigs.neck.neckWrinkle = 20;
-        state.photoPartConfigs.neck.toneup = Math.max(5, toneAmt - 5);
+        configs.neck.smooth = Math.max(10, smoothAmt - 5);
+        configs.neck.neckWrinkle = 20;
+        configs.neck.toneup = Math.max(5, toneAmt - 5);
 
-        state.photoPartConfigs.hair.contrast = 110;
-        state.photoPartConfigs.hair.sharp = 15;
+        configs.hair.contrast = 110;
+        configs.hair.sharp = 15;
 
         // 귀 노출 및 홍조 판별
         const earInfo = analyzeEarVisibilityAndRedness(data, w, h, lm, cheekStats ? cheekStats.redness : 20);
         if (earInfo.isEarVisible) {
-            state.photoPartConfigs.ears.warmth = -step5(clamp((earInfo.excessRedness / 20) * 30, 0, 30));
-            state.photoPartConfigs.ears.toneup = Math.max(5, toneAmt - 5);
+            configs.ears.warmth = -step5(clamp((earInfo.excessRedness / 20) * 30, 0, 30));
+            configs.ears.toneup = Math.max(5, toneAmt - 5);
         } else {
-            state.photoPartConfigs.ears.warmth = 0;
-            state.photoPartConfigs.ears.toneup = 0;
+            configs.ears.warmth = 0;
+            configs.ears.toneup = 0;
         }
     }
+    return configs;
 }
 
-/**
- * [3단계] 연필 스케치 선(Line) 밀도 & 5대 핵심 부위(눈·코·입·귀·턱) + 눈동자 선명도 정밀 진단
- */
-/**
- * [3단계] 연필 스케치 선(Line) 밀도 & 5대 핵심 부위(눈·코·입·귀·턱) + 눈동자 선명도 정밀 진단
- */
-export function analyzeAndOptimizeConfigs() {
-    if (!state.sourceCanvasSafe) return;
-    const w = state.sourceCanvasSafe.width;
-    const h = state.sourceCanvasSafe.height;
-    const data = state.sourceCanvasSafe.getContext('2d').getImageData(0, 0, w, h).data;
-    const gray = new Uint8ClampedArray(w * h);
-
-    let sumLuma = 0;
-    for (let i = 0; i < w * h; i++) {
-        const idx4 = i * 4, a = data[idx4 + 3] / 255;
-        const yVal = Math.round(
-            0.299 * (data[idx4] * a + 255 * (1 - a)) +
-            0.587 * (data[idx4 + 1] * a + 255 * (1 - a)) +
-            0.114 * (data[idx4 + 2] * a + 255 * (1 - a))
-        );
-        gray[i] = yVal;
-        sumLuma += yVal;
+export function recommendSketchSettings(data, gray, w, h) {
+    let sumLuma = 0, foreground = 0;
+    for (let i = 0; i < gray.length; i++) {
+        if (data[i * 4 + 3] < 128) continue;
+        sumLuma += gray[i];
+        foreground++;
     }
+    const avgLuma = foreground ? sumLuma / foreground : 255;
+    const angle = state.photoPartConfigs.all.angle || 0;
+    const rad = angle * Math.PI / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    const sourceW = state.sourceCanvasSafe.width, sourceH = state.sourceCanvasSafe.height;
+    const lm = state.detectedFaces?.[0]?.map(({ x, y }) => {
+        const dx = (x - 0.5) * sourceW, dy = (y - 0.5) * sourceH;
+        return { x: 0.5 + (dx * cos - dy * sin) / w, y: 0.5 + (dx * sin + dy * cos) / h };
+    });
 
-    const avgLuma = sumLuma / (w * h);
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const round1 = (v) => Math.round(v * 10) / 10;
     const roundHalf = (v) => Math.round(v * 2) / 2;
 
-    const opt = {};
-    ALL_PARTS.forEach((p) => { opt[p] = { ...SVG_PART_DEFAULTS[p] }; });
-
     let faceRatio = 0.45;
-    if (state.detectedFaces && state.detectedFaces.length > 0) {
-        const lm = state.detectedFaces.at(0);
+    if (lm) {
         const p234 = lm.at(234), p454 = lm.at(454);
         faceRatio = Math.hypot((p454.x - p234.x) * w, (p454.y - p234.y) * h) / Math.max(1, w);
     }
 
     const sizeScale = clamp(faceRatio / 0.42, 0.55, 1.35);
-    ALL_PARTS.forEach((p) => { opt[p].blur = Math.round(clamp(opt[p].blur * sizeScale, 2, 35)); });
+    const opt = Object.fromEntries(ALL_PARTS.map((part) => [part, {
+        blur: Math.round(clamp(SVG_PART_DEFAULTS[part].blur * sizeScale, 2, 35))
+    }]));
 
-    if (state.detectedFaces && state.detectedFaces.length > 0) {
-        const lm = state.detectedFaces.at(0);
+    if (lm) {
         const cheekStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.cheeksL.concat(LM_POLYGONS.cheeksR));
 
         // 1. 눈 & 눈동자 선명도(빛점 보강) 정밀 판별
         const eyeStats = getRegionStats(gray, null, w, h, lm, LM_POLYGONS.eyesL.concat(LM_POLYGONS.eyesR));
         if (eyeStats) {
-            const eyeOpenH = Math.abs(lm.at(145).y - lm.at(159).y) * h;
+            const eyeOpenH = Math.hypot((lm[145].x - lm[159].x) * w, (lm[145].y - lm[159].y) * h);
             const eyeW = Math.hypot((lm.at(33).x - lm.at(133).x) * w, (lm.at(33).y - lm.at(133).y) * h);
             const openRatio = eyeW > 0 ? eyeOpenH / eyeW : 0.25;
             const isClosedEye = openRatio < 0.04;
@@ -393,7 +383,7 @@ export function analyzeAndOptimizeConfigs() {
         }
 
         // 5. 귀 윤곽 (머리카락에 가려지지 않고 드러난 경우에만 선명화)
-        const earInfo = analyzeEarVisibilityAndRedness(data, w, h, lm, cheekStats ? cheekStats.redness : 20);
+        const earInfo = analyzeEarVisibilityAndRedness(data, w, h, lm, cheekStats ? cheekStats.redness : 20, angle ? getCachedPartMask('hair', w, h, 'sketch') : null);
         if (earInfo.isEarVisible) {
             opt.ears.edge = 2.0;
             opt.ears.contrast = 1.35;
@@ -416,13 +406,11 @@ export function analyzeAndOptimizeConfigs() {
 
     if (state.segMaskRaw && state.segMaskW > 0 && state.segMaskH > 0) {
         let hairSum = 0, hairCnt = 0;
-        for (let i = 0; i < state.segMaskRaw.length; i++) {
-            if (state.segMaskRaw[i] === 1) {
-                const gy = Math.min(h - 1, Math.floor(Math.floor(i / state.segMaskW) * (h / state.segMaskH)));
-                const gx = Math.min(w - 1, Math.floor((i % state.segMaskW) * (w / state.segMaskW)));
-                hairSum += gray[gy * w + gx];
-                hairCnt++;
-            }
+        const hairMask = getCachedPartMask('hair', w, h, 'sketch');
+        for (let i = 0; i < gray.length; i++) {
+            if (hairMask[i] < 128 || data[i * 4 + 3] < 128) continue;
+            hairSum += gray[i];
+            hairCnt++;
         }
         if (hairCnt > 20) {
             const hairNorm = clamp(((hairSum / hairCnt) - 35) / 115, 0, 1);
@@ -432,12 +420,9 @@ export function analyzeAndOptimizeConfigs() {
         }
     }
 
-    // 전체 깔끔함을 유지하던 기존 임계값(약 185) 및 대비로 원복
     const lumaNorm = clamp((avgLuma - 80) / 110, 0, 1);
-    state.aiRecommendedThresh = Math.round(clamp(162 + lumaNorm * 35, 150, 205) / 5) * 5;
     opt.all.contrast = round1(clamp(1.15 + lumaNorm * 0.35, 1.0, 1.8));
     opt.all.shade = round1(0.5 - clamp(0.80 + lumaNorm * 0.25, 0.7, 1.3));
 
-    state.aiRecommendedConfigs = opt;
-    initSketchConfigs(true);
+    return opt;
 }

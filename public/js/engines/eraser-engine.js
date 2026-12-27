@@ -2,7 +2,7 @@ import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
 import { redrawSketchAndEngraveFromGray, renderEngravePreview } from './sketch-engine.js';
 import { getStampPreviewPlacement, getStampViewTransform, renderStampPreview } from './stamp-engine.js';
-import { beginColoringErase, eraseColoringStroke, undoColoringErase } from './coloring-page.js';
+import { beginColoringStroke, eraseColoringStroke, undoColoringStroke } from './coloring-page.js';
 import { hideTouchLoupe, showTouchLoupe } from '../ui/touch-loupe.js';
 
 let isErasing = false;
@@ -117,13 +117,18 @@ function eraseStrokeBetween(p1, p2) {
         const r = Math.max(1, (rawSize / 2) * (w / state.stampMeta.dw));
         const rSq = r * r;
         const steps = Math.max(1, Math.ceil(Math.hypot(sx2 - sx1, sy2 - sy1) / Math.max(1, r * 0.4)));
+        const erased = state.stampErased ??= new Uint8Array(w * h);
 
         for (let s = 0; s <= steps; s++) {
             const t = s / steps, cx = sx1 + (sx2 - sx1) * t, cy = sy1 + (sy2 - sy1) * t;
             for (let yy = Math.max(0, Math.floor(cy - r)); yy <= Math.min(h - 1, Math.ceil(cy + r)); yy++) {
                 for (let xx = Math.max(0, Math.floor(cx - r)); xx <= Math.min(w - 1, Math.ceil(cx + r)); xx++) {
                     const dx = xx - cx, dy = yy - cy;
-                    if (dx * dx + dy * dy <= rSq) state.stampGray[yy * w + xx] = 255;
+                    if (dx * dx + dy * dy <= rSq) {
+                        const i = yy * w + xx;
+                        erased[i] = 1;
+                        state.stampGray[i] = state.stampLayoutGray[i] = 255;
+                    }
                 }
             }
         }
@@ -166,7 +171,7 @@ export function startEraseAt(clientX, clientY, touch = false) {
     if (!pt) return false;
 
     if (state.currentSlide === 3) {
-        coloringStroke = beginColoringErase(els.coloringCanvas);
+        coloringStroke = beginColoringStroke(els.coloringCanvas);
         if (!coloringStroke) return false;
     } else {
         const gray = state.currentSlide === 4 ? state.stampGray : (state.currentSlide === 2 ? state.engraveGray : state.lastSketchGray);
@@ -174,7 +179,8 @@ export function startEraseAt(clientX, clientY, touch = false) {
         if (!gray) return false;
 
         if (history.length >= 15) history.shift();
-        history.push(state.currentSlide === 2 ? { gray: gray.slice(), erased: state.engraveErased?.slice() ?? null } : gray.slice());
+        if (state.currentSlide === 4) history.push(state.stampErased?.slice() ?? null);
+        else history.push(state.currentSlide === 2 ? { gray: gray.slice(), erased: state.engraveErased?.slice() ?? null } : gray.slice());
     }
 
     isErasing = true;
@@ -207,12 +213,12 @@ export function getIsErasing() {
 
 export function undoErase() {
     if (state.currentSlide === 3) {
-        undoColoringErase(els.coloringCanvas);
+        undoColoringStroke(els.coloringCanvas);
         return;
     }
     if (state.currentSlide === 4) {
         if (state.stampGray && state.stampEraseHistory.length) {
-            state.stampGray = state.stampEraseHistory.pop();
+            state.stampErased = state.stampEraseHistory.pop();
             renderStampPreview();
         }
         return;

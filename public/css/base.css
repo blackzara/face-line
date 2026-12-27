@@ -123,8 +123,69 @@ body {
     color: var(--text);
 }
 
-.png-save-dialog::backdrop {
+:is(.png-save-dialog, .photo-crop-dialog)::backdrop {
     background: rgba(15, 23, 42, 0.45);
+}
+
+.photo-crop-dialog {
+    width: min(720px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    margin: auto;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--text);
+}
+
+.photo-crop-dialog h2 {
+    font-size: 1rem;
+}
+
+.photo-crop-dialog p {
+    margin: 4px 0 12px;
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+
+.photo-crop-dialog canvas {
+    max-height: min(58vh, 520px);
+    margin: 0 auto;
+    background: var(--bg);
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.photo-crop-footer,
+.photo-crop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.photo-crop-footer {
+    justify-content: space-between;
+    margin-top: 12px;
+}
+
+.photo-crop-footer output {
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+
+.photo-crop-actions {
+    margin-left: auto;
+}
+
+.photo-crop-actions .btn {
+    width: auto;
+}
+
+.photo-crop-actions .btn:active {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
 }
 
 .png-save-dialog h2 {
@@ -149,8 +210,13 @@ body {
     cursor: pointer;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
     background: #f1f5f9;
+}
+
+.download-bar .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
 }
 
 .btn.active {

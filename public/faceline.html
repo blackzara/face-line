@@ -38,8 +38,8 @@
 
             <div class="slider-viewport" id="sliderViewport">
                 <div class="preview-mode-buttons" role="group" aria-label="캔버스 도구">
-                    <button type="button" data-preview-mode="pixel" aria-pressed="true">픽셀</button>
-                    <button type="button" data-preview-mode="vector" aria-pressed="false" disabled>벡터</button>
+                    <button type="button" data-preview-mode="pixel" aria-pressed="true" hidden>픽셀</button>
+                    <button type="button" data-preview-mode="vector" aria-pressed="false" disabled hidden>벡터</button>
                     <div class="bg-remove-chip" id="bgRemoveLabel">
                         <input type="checkbox" id="bgRemoveChk" aria-label="배경 숨기기" disabled />
                         <button class="region-trigger" type="button" data-edit-region="background" aria-controls="regionEditor" aria-expanded="false" disabled>배경 삭제</button>
@@ -91,7 +91,8 @@
 
             <div class="slide-dots-row">
                 <div class="zoom-status-box">
-                    <button type="button" class="btn" id="aiOptimizeBtn">AI 최적화</button>
+                    <button type="button" class="btn" id="aiOptimizeBtn" aria-pressed="false">AI 최적화</button>
+                    <button type="button" class="btn" id="coloringRefreshBtn" hidden>새 윤곽 적용</button>
                     <button type="button" class="btn" id="resetBtn">기본값</button>
                     <button type="button" class="unit-toggle-btn" id="unitToggleBtn" title="단위 전환 (px → mm → cm)">px</button>
                     <div class="dim-box" id="dimBox">
@@ -117,6 +118,36 @@
              ========================================== -->
         <div class="panel editor-controls" style="margin-bottom:0;">
             
+            <section id="coloringPalette" class="coloring-palette svg-color-box" aria-labelledby="coloringPaletteLabel">
+                <span id="coloringPaletteLabel">색상:</span>
+                <div id="coloringSwatches" class="coloring-swatches" role="group" aria-labelledby="coloringPaletteLabel"></div>
+                <input type="color" id="coloringColor" value="#ef4444" aria-label="색칠할 색상 직접 선택" />
+                <span id="coloringColorHex">#ef4444</span>
+            </section>
+
+            <div id="coloringBrushTools" class="coloring-brush-tools" role="group" aria-label="색칠 도구">
+                <label>도구
+                    <select id="coloringTool" class="stamp-select">
+                        <option value="fill">영역 채우기</option>
+                        <option value="brush">붓</option>
+                        <option value="crayon">크레용</option>
+                        <option value="marker">마커</option>
+                        <option value="pencil">연필</option>
+                        <option value="watercolor">수채화</option>
+                        <option value="airbrush">에어브러시</option>
+                        <option value="oil">유화 브러시</option>
+                    </select>
+                </label>
+                <label>크기
+                    <input id="coloringBrushSize" type="range" min="1" max="100" step="1" value="20" disabled />
+                    <output id="coloringBrushSizeValue" for="coloringBrushSize">20px</output>
+                </label>
+                <label>불투명도
+                    <input id="coloringBrushOpacity" type="range" min="5" max="100" step="5" value="80" disabled />
+                    <output id="coloringBrushOpacityValue" for="coloringBrushOpacity">80%</output>
+                </label>
+            </div>
+
             <!-- 각인용 SVG와 도장 탭에서 사용하는 색상 및 지우개 -->
             <div class="ink-tools">
                 <div class="svg-color-box" id="inkColorPalette" role="group" aria-label="잉크 색상">
@@ -220,13 +251,6 @@
                 <div class="stamp-layer-list" id="stampLayerList"></div>
             </section>
 
-            <section id="coloringPalette" class="coloring-palette svg-color-box" aria-labelledby="coloringPaletteLabel">
-                <span id="coloringPaletteLabel">색상:</span>
-                <div id="coloringSwatches" class="coloring-swatches" role="group" aria-labelledby="coloringPaletteLabel"></div>
-                <input type="color" id="coloringColor" value="#ef4444" aria-label="색칠할 색상 직접 선택" />
-                <span id="coloringColorHex">#ef4444</span>
-            </section>
-
             <!-- ⑤ 하단 액션 및 내보내기 버튼 바 -->
             <div class="bottom-bar">
                 <div class="paper-options" role="group" aria-label="저장 용지 설정">
@@ -265,6 +289,19 @@
             </div>
         </div>
     </div>
+
+    <dialog class="photo-crop-dialog" id="photoCropDialog" aria-labelledby="photoCropTitle" aria-describedby="photoCropHint">
+        <h2 id="photoCropTitle">사진 영역 선택</h2>
+        <p id="photoCropHint">테두리나 모서리를 끌어 크기를 조절하고, 사각형 안쪽을 끌어 옮기세요.</p>
+        <canvas id="photoCropPreview" tabindex="0" aria-label="사진 영역 선택. 방향키로 이동, Shift와 방향키로 크기 조절"></canvas>
+        <form method="dialog" class="photo-crop-footer">
+            <output id="photoCropSize" aria-label="선택 영역 크기"></output>
+            <div class="photo-crop-actions">
+                <button type="submit" class="btn" value="cancel">취소</button>
+                <button type="submit" class="btn" value="crop" autofocus>확인</button>
+            </div>
+        </form>
+    </dialog>
 
     <!-- 메인 애플리케이션 모듈 진입점 -->
     <script type="module" src="js/main.js"></script>

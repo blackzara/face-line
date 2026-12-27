@@ -17,6 +17,10 @@ function getStampZoomLayer() {
     return state.eraserMode ? null : getActiveStampLayer();
 }
 
+function isColoringBrushActive() {
+    return isColoringPreview() && !state.eraserMode && state.coloringTool !== 'fill';
+}
+
 export function pxToUnitStr(pxVal, unit) {
     if (unit === 'px') return String(Math.min(9999, Math.round(pxVal)));
     const mmVal = (pxVal / STAMP_PRINT_DPI) * 25.4;
@@ -121,7 +125,7 @@ function clampZoomPan() {
         ? (vpRect.width - cW) / 2 - offX
         : Math.max(vpRect.width - cW - offX, Math.min(-offX, state.zoomPanX));
     state.zoomPanY = cH <= vpRect.height
-        ? (vpRect.height - cH) / 2 - offY
+        ? vpRect.height - cH - offY
         : Math.max(vpRect.height - cH - offY, Math.min(-offY, state.zoomPanY));
 }
 
@@ -341,7 +345,9 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     });
 
     window.addEventListener('mousedown', (e) => {
+        if (e.target.closest?.('dialog[open]')) return;
         if (e.button === 0 && e.target.matches?.('#regionEditorOverlay, .part-mask-handle')) return;
+        if (e.button === 0 && isColoringBrushActive()) return;
         const r = els.sliderViewport.getBoundingClientRect();
         if (!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) return;
         const isPanBtn = (e.button === 2 || e.button === 1 || (e.button === 0 && (!state.eraserMode || isSpacePressed)));
@@ -395,7 +401,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
 
     window.addEventListener('mouseup', () => {
         draggingStampLayer = null;
-        if (isZoomPanning) els.sliderViewport.style.cursor = state.eraserMode ? 'none' : 'grab';
+        if (isZoomPanning) els.sliderViewport.style.cursor = state.eraserMode ? 'none' : '';
         isZoomPanning = false;
         endErase();
     }, { capture: true });
@@ -426,6 +432,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
             return;
         }
         if (e.touches.length !== 1) return;
+        if (isColoringBrushActive()) return;
         const t = e.touches[0];
         if (state.eraserMode && startEraseAt(t.clientX, t.clientY, true)) { isDragging = false; e.preventDefault(); return; }
         if (tryStartStampLayerDrag(t.clientX, t.clientY)) { isDragging = false; e.stopPropagation(); return; }
@@ -507,7 +514,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
 
     const onDragStart = (x) => {
         // 지우개를 사용할 수 있는 탭에서는 빈 공간에서도 스와이프를 막는다.
-        if (state.eraserMode && state.currentSlide !== 0) {
+        if ((state.eraserMode && state.currentSlide !== 0) || isColoringBrushActive()) {
             isDragging = false;
             return;
         }

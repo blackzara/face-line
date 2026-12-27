@@ -1,7 +1,7 @@
 import { state, isColoringPreview } from './core/state.js';
 import { els } from './core/dom.js';
 import { createStampExportCanvas } from './engines/stamp-engine.js';
-import { createColoringVector } from './engines/photo-vector.js';
+import { createColoringVector, createPhotoVector } from './engines/photo-vector.js';
 import { syncPendingSketchIfNeeded, syncPendingEngravePreview } from './engines/sketch-engine.js';
 import { DEFAULT_PAPER_IMAGE_SCALE, encodePaperPng, fitImageOnPage, getPaperSize, makePaperCanvas } from './engines/paper-export.js';
 import { SIZE_UNITS, STAMP_PRINT_DPI } from './ui/viewport-ui.js';
@@ -92,10 +92,19 @@ function getExportCanvas() {
 const PNG_NAMES = {
     photo: ['photo_retouched_white.png', 'photo_retouched.png'],
     sketch: ['pencil_sketch_white.png', 'pencil_sketch_transparent.png'],
-    engrave: ['engraving_white.png', 'engraving_transparent.png'],
     stamp: ['stamp_white.png', 'stamp_transparent.png'],
     coloring: ['coloring_page.png', 'coloring_page_transparent.png']
 };
+
+const VECTOR_EXPORTS = {
+    photo: { create: createPhotoVector, filename: 'photo_retouched.svg' },
+    sketch: { create: createPhotoVector, filename: 'pencil_sketch.svg' },
+    coloring: { create: createColoringVector, filename: 'coloring_page.svg' }
+};
+
+export function syncExportButtons() {
+    els.savePng.disabled = !PNG_NAMES[state.currentTab];
+}
 
 export function initExportEvents() {
     const paperSelect = document.getElementById('exportPaper');
@@ -120,10 +129,12 @@ export function initExportEvents() {
     }
 
     async function exportPng(whiteBackground) {
+        const filenames = PNG_NAMES[state.currentTab];
+        if (!filenames) return;
         syncPendingEngravePreview();
         const source = getExportCanvas();
         if (!source) return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
-        const filename = PNG_NAMES[state.currentTab][whiteBackground ? 0 : 1];
+        const filename = filenames[whiteBackground ? 0 : 1];
         const paper = selectedPaper(source);
         if (paper) {
             try {
@@ -149,7 +160,9 @@ export function initExportEvents() {
         triggerDownload(canvas.toDataURL('image/png'), filename);
     }
 
-    els.savePng.addEventListener('click', () => els.pngSaveDialog.showModal());
+    els.savePng.addEventListener('click', () => {
+        if (!els.savePng.disabled) els.pngSaveDialog.showModal();
+    });
     els.pngSaveDialog.addEventListener('submit', (event) => {
         const background = event.submitter?.value;
         if (background !== 'white' && background !== 'transparent') return;
@@ -161,24 +174,22 @@ export function initExportEvents() {
         setTimeout(() => {
             syncPendingSketchIfNeeded();
             syncPendingEngravePreview();
-            if (!state.lastSketchGray && !canSaveStampAlone()) {
+            const canvas = getExportCanvas();
+            if (!canvas) {
                 return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
             }
-            if (isColoringPreview()) {
-                const canvas = els.coloringCanvas;
-                exportSvg(createColoringVector(canvas), canvas, selectedPaper(canvas), 'coloring_page.svg');
+            const vector = VECTOR_EXPORTS[state.currentTab];
+            if (vector) {
+                exportSvg(vector.create(canvas), canvas, selectedPaper(canvas), vector.filename);
                 return;
             }
+            const { width: w, height: h } = canvas;
             if (state.currentTab === 'stamp') {
-                const canvas = createStampExportCanvas();
-                const { width: w, height: h } = canvas;
                 const { data } = canvas.getContext('2d').getImageData(0, 0, w, h);
                 const svg = buildRleSvg(w, h, state.stampColor, (x, y) => data[(y * w + x) * 4 + 3] > 128);
                 exportSvg(svg, canvas, selectedPaper(canvas), 'stamp_engraving.svg');
                 return;
             }
-            const canvas = els.engraveCanvas;
-            const { width: w, height: h } = canvas;
             const svg = buildRleSvg(w, h, state.engraveColor, (x, y) => state.engraveInk[y * w + x] === 0);
             exportSvg(svg, canvas, selectedPaper(canvas), 'pencil_sketch_engraving.svg');
         }, 20);

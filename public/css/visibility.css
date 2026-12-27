@@ -27,10 +27,12 @@
     display: none;
 }
 
-.container[data-tab="coloring"] :is(#aiOptimizeBtn, #resetBtn) {
+.container[data-tab="coloring"] #resetBtn,
+.container:not([data-tab="coloring"]) #coloringRefreshBtn,
+#coloringRefreshBtn[hidden] {
     display: none;
 }
 
-.container:not([data-tab="coloring"]) #coloringPalette {
+.container:not([data-tab="coloring"]) :is(#coloringBrushTools, #coloringPalette) {
     display: none;
 }

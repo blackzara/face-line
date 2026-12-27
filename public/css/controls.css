@@ -371,6 +371,34 @@ input[type="range"] {
     margin-bottom: 8px;
 }
 
+.coloring-brush-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-bottom: 10px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #334155;
+}
+
+.coloring-brush-tools label {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.coloring-brush-tools input {
+    min-width: 48px;
+}
+
+.coloring-brush-tools output {
+    min-width: 3ch;
+    color: var(--muted);
+}
+
 .coloring-palette > span {
     font-size: 12px;
     font-weight: 700;

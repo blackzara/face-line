@@ -36,17 +36,17 @@ export const state = {
     segMaskRaw: null,
     segMaskW: 0,
     segMaskH: 0,
-    aiRecommendedConfigs: null,
-    aiRecommendedThresh: 185,
 
     // 픽셀 그레이스케일 버퍼 (연필 스케치 -> 각인 SVG -> 도장 단방향 파이프라인)
     lastSketchGray: null,
     engraveGray: null,
     engraveInk: null,
     stampGray: null,
+    stampLayoutGray: null,
 
     // 지우개 상태 및 단계별 실행 취소 스택
     eraserMode: false,
+    coloringTool: 'fill',
     sketchEraserSize: 12,
     coloringEraserSize: 12,
     stampEraserSize: 12,
@@ -54,6 +54,7 @@ export const state = {
     engraveEraseHistory: [],
     engraveErased: null,
     stampEraseHistory: [],
+    stampErased: null,
 
     // 마스크 캐시
     cachedPartMasks: {},
@@ -78,14 +79,12 @@ export function invalidateImageCaches() {
     state.cachedMaskKey = '';
 }
 
-export function initSketchConfigs(useAi = false) {
-    const recommended = useAi ? state.aiRecommendedConfigs : null;
-    const srcMap = recommended ?? SVG_PART_DEFAULTS;
+export function initSketchConfigs() {
     ALL_PARTS.forEach((p) => {
-        state.partConfigs[p] = { ...srcMap[p] };
-        state.partEnabled[p] = p !== 'face';
+        state.partConfigs[p] = { ...SVG_PART_DEFAULTS[p] };
+        state.partEnabled[p] = true;
     });
-    if (!recommended) state.partConfigs.all.skin = 0;
+    state.partConfigs.all.skin = 0;
 }
 
 export function initPhotoConfigs() {
@@ -103,7 +102,7 @@ export function initEngraveConfigs() {
 }
 
 // 초기 실행 시 기본값 세팅
-initSketchConfigs(false);
+initSketchConfigs();
 initPhotoConfigs();
 initEngraveConfigs();
 
