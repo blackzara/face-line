@@ -1,7 +1,9 @@
 import { state } from '../core/state.js';
 import { LM_POLYGONS } from '../config/parts-config.js';
+import { resizeControlMask } from './control-mask-size.js';
 
 let cachedPolyMasks = {};
+const FACE_SKIN_CATEGORY = 3;
 
 /**
  * 고속 O(1) 슬라이딩 윈도우 박스 블러
@@ -161,12 +163,117 @@ function buildHairMask(w, h) {
     return boxBlurGray(rawAlpha, w, h, Math.max(4, Math.round(origW * 0.01)));
 }
 
+function mapSkinCategory(w, h, category) {
+    const { segMaskRaw, segMaskW, segMaskH, sourceCanvasSafe } = state;
+    if (!segMaskRaw || !segMaskW || !segMaskH || !sourceCanvasSafe) {
+        return null;
+    }
+
+    const skinSource = document.createElement('canvas');
+    skinSource.width = segMaskW;
+    skinSource.height = segMaskH;
+    const sourceCtx = skinSource.getContext('2d');
+    const skinPixels = sourceCtx.createImageData(segMaskW, segMaskH);
+    for (let i = 0; i < segMaskRaw.length; i++) {
+        if (segMaskRaw[i] === category) skinPixels.data[i * 4 + 3] = 255;
+    }
+    sourceCtx.putImageData(skinPixels, 0, 0);
+
+    const mappedSkin = document.createElement('canvas');
+    mappedSkin.width = w;
+    mappedSkin.height = h;
+    const mappedCtx = mappedSkin.getContext('2d');
+    mappedCtx.imageSmoothingEnabled = false;
+    applyCanvasRotation(mappedCtx, w, h);
+    mappedCtx.drawImage(skinSource, 0, 0, sourceCanvasSafe.width, sourceCanvasSafe.height);
+
+    return mappedCtx.getImageData(0, 0, w, h).data;
+}
+
+function limitMaskToSkinCategory(alpha, w, h, radius, category) {
+    const mapped = mapSkinCategory(w, h, category);
+    if (!mapped) return new Uint8ClampedArray(w * h);
+    for (let i = 0; i < alpha.length; i++) {
+        if (mapped[i * 4 + 3] < 128) alpha[i] = 0;
+    }
+
+    const softened = boxBlurGray(alpha, w, h, radius);
+    // 흐림이 피부 밖으로 번지지 않도록 분할 경계를 다시 적용한다.
+    for (let i = 0; i < softened.length; i++) {
+        if (mapped[i * 4 + 3] < 128) softened[i] = 0;
+    }
+    return softened;
+}
+
+function drawLandmarkPolygon(ctx, landmarks, indices, width, height) {
+    ctx.beginPath();
+    indices.forEach((index, i) => {
+        const { x, y } = landmarks[index];
+        if (i === 0) ctx.moveTo(x * width, y * height);
+        else ctx.lineTo(x * width, y * height);
+    });
+    ctx.closePath();
+    ctx.fill();
+}
+
+function drawUpperForehead(ctx, landmarks, width, height) {
+    const top = LM_POLYGONS.foreheadUpper;
+    const upX = (landmarks[10].x - landmarks[152].x) * width * 0.35;
+    const upY = (landmarks[10].y - landmarks[152].y) * height * 0.35;
+    ctx.beginPath();
+    top.forEach((index, i) => {
+        const { x, y } = landmarks[index];
+        if (i === 0) ctx.moveTo(x * width, y * height);
+        else ctx.lineTo(x * width, y * height);
+    });
+    for (let i = top.length - 1; i >= 0; i--) {
+        const { x, y } = landmarks[top[i]];
+        ctx.lineTo(x * width + upX, y * height + upY);
+    }
+    ctx.closePath();
+    ctx.fill();
+}
+
+function buildFaceSkinMask(w, h) {
+    const category = mapSkinCategory(w, h, FACE_SKIN_CATEGORY);
+    const faces = state.detectedFaces;
+    if (!faces?.length) {
+        return Uint8ClampedArray.from({ length: w * h }, (_, i) => category?.[i * 4 + 3] >= 128 ? 255 : 0);
+    }
+
+    const { width, height } = state.sourceCanvasSafe;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    applyCanvasRotation(ctx, w, h);
+    for (const face of faces) {
+        drawLandmarkPolygon(ctx, face, LM_POLYGONS.faceOval, width, height);
+        if (category) drawUpperForehead(ctx, face, width, height);
+    }
+    ctx.globalCompositeOperation = 'destination-out';
+
+    const { eyebrowsL, eyebrowsR, eyesL, eyesR, mouth } = LM_POLYGONS;
+    for (const face of faces) {
+        for (const indices of [eyebrowsL, eyebrowsR, eyesL, eyesR, mouth]) {
+            drawLandmarkPolygon(ctx, face, indices, width, height);
+        }
+    }
+    const drawn = ctx.getImageData(0, 0, w, h).data;
+    return Uint8ClampedArray.from({ length: w * h }, (_, i) => {
+        const offset = i * 4 + 3;
+        return category && category[offset] < 128 ? 0 : drawn[offset];
+    });
+}
+
 function buildSinglePartMask(part, w, h) {
     if (part === 'hair') return buildHairMask(w, h);
     if (!state.detectedFaces || !state.detectedFaces.length) return new Uint8ClampedArray(w * h);
 
     const origW = state.sourceCanvasSafe ? state.sourceCanvasSafe.width : w;
     const origH = state.sourceCanvasSafe ? state.sourceCanvasSafe.height : h;
+    const expandForehead = part === 'forehead' && state.segMaskRaw?.includes(FACE_SKIN_CATEGORY);
     const mCvs = document.createElement('canvas');
     mCvs.width = w;
     mCvs.height = h;
@@ -176,19 +283,38 @@ function buildSinglePartMask(part, w, h) {
     ctx.save();
     applyCanvasRotation(ctx, w, h);
 
-    const drawPoly = (lm, indices) => {
-        ctx.beginPath();
-        indices.forEach((idx, i) => {
-            const pt = lm.at(idx);
-            i === 0 ? ctx.moveTo(pt.x * origW, pt.y * origH) : ctx.lineTo(pt.x * origW, pt.y * origH);
-        });
-        ctx.closePath();
-        ctx.fill();
-    };
+    const drawPoly = (lm, indices) => drawLandmarkPolygon(ctx, lm, indices, origW, origH);
 
     const drawCircle = (cx, cy, rx, ry, rot) => {
         ctx.beginPath();
         ctx.ellipse(cx, cy, Math.max(4, rx), Math.max(4, ry), rot, 0, Math.PI * 2);
+        ctx.fill();
+    };
+
+    const drawJawlineBand = (lm, indices, faceW) => {
+        const center = lm.at(1);
+        const centerX = center.x * origW;
+        const centerY = center.y * origH;
+        const inset = Math.max(3, faceW * 0.045);
+        const inner = indices.map((idx) => {
+            const point = lm.at(idx);
+            const x = point.x * origW;
+            const y = point.y * origH;
+            const dx = centerX - x;
+            const dy = centerY - y;
+            const distance = Math.hypot(dx, dy) || 1;
+            return { x: x + (dx / distance) * inset, y: y + (dy / distance) * inset };
+        });
+
+        ctx.beginPath();
+        indices.forEach((idx, i) => {
+            const point = lm.at(idx);
+            const x = point.x * origW;
+            const y = point.y * origH;
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        });
+        inner.reverse().forEach((point) => ctx.lineTo(point.x, point.y));
+        ctx.closePath();
         ctx.fill();
     };
 
@@ -219,6 +345,10 @@ function buildSinglePartMask(part, w, h) {
             drawPoly(lm, LM_POLYGONS.cheeksR);
         } else if (part === 'chin') {
             drawPoly(lm, LM_POLYGONS.chin);
+        } else if (part === 'chinJawline') {
+            drawPoly(lm, LM_POLYGONS.chin);
+            drawJawlineBand(lm, LM_POLYGONS.jawlineL, faceW);
+            drawJawlineBand(lm, LM_POLYGONS.jawlineR, faceW);
         } else if (part === 'neck') {
             const p172 = lm.at(172), p397 = lm.at(397);
             const dx = -Math.sin(angle), dy = Math.cos(angle);
@@ -234,6 +364,10 @@ function buildSinglePartMask(part, w, h) {
             ctx.fill();
         } else if (part === 'forehead') {
             drawPoly(lm, LM_POLYGONS.forehead);
+            if (expandForehead) {
+                // 위쪽 후보를 넉넉히 잡고 분할 마스크로 헤어라인을 찾는다.
+                drawUpperForehead(ctx, lm, origW, origH);
+            }
         }
     });
 
@@ -244,6 +378,8 @@ function buildSinglePartMask(part, w, h) {
     const rawAlpha = new Uint8ClampedArray(w * h);
     const d = ctx.getImageData(0, 0, w, h).data;
     for (let i = 0; i < w * h; i++) rawAlpha[i] = d[i * 4 + 3];
+    if (part === 'neck') return limitMaskToSkinCategory(rawAlpha, w, h, radius, 2);
+    if (expandForehead) return limitMaskToSkinCategory(rawAlpha, w, h, radius, FACE_SKIN_CATEGORY);
     return boxBlurGray(rawAlpha, w, h, radius);
 }
 
@@ -258,12 +394,25 @@ function ensureMaskCacheKey(w, h) {
     }
 }
 
-export function getCachedPartMask(part, w, h) {
+export function getCachedPartMask(part, w, h, tab) {
     ensureMaskCacheKey(w, h);
+    if (part === 'face') {
+        if (!state.cachedPartMasks.face) {
+            const skin = buildFaceSkinMask(w, h);
+            const radius = Math.max(2, Math.round((state.sourceCanvasSafe?.width ?? w) * 0.007));
+            const softened = boxBlurGray(skin, w, h, radius);
+            for (let i = 0; i < softened.length; i++) softened[i] = Math.min(softened[i], skin[i]);
+            state.cachedPartMasks.face = softened;
+            state.cachedPartMasks.faceSkinLimit = skin;
+        }
+        const { face, faceSkinLimit } = state.cachedPartMasks;
+        return tab ? resizeControlMask(face, w, h, `${tab}:face`, faceSkinLimit) : face;
+    }
     if (!state.cachedPartMasks[part]) {
         state.cachedPartMasks[part] = buildSinglePartMask(part, w, h);
     }
-    return state.cachedPartMasks[part];
+    const mask = state.cachedPartMasks[part];
+    return tab ? resizeControlMask(mask, w, h, `${tab}:${part}`) : mask;
 }
 
 export function getCachedFgMask(w, h) {
@@ -275,9 +424,14 @@ export function getCachedFgMask(w, h) {
 }
 
 /**
- * 주름 등 커스텀 폴리곤 그룹 마스크 사전 캐싱 (슬라이더 조작 속도 대폭 향상)
+ * 랜드마크 번호 목록 또는 얼굴별 픽셀 폴리곤 생성 함수에서 마스크를 만든다.
  */
-export function getCachedPolyGroupMask(cacheId, polys, w, h, blurRadius) {
+export function getCachedPolyGroupMask(cacheId, polys, w, h, blurRadius, tab) {
+    const mask = getPolyGroupMask(cacheId, polys, w, h, blurRadius);
+    return tab ? resizeControlMask(mask, w, h, `${tab}:${cacheId}`) : mask;
+}
+
+function getPolyGroupMask(cacheId, polys, w, h, blurRadius) {
     ensureMaskCacheKey(w, h);
     if (cachedPolyMasks[cacheId]) return cachedPolyMasks[cacheId];
     if (!state.detectedFaces || !state.detectedFaces.length) return new Uint8ClampedArray(w * h);
@@ -294,11 +448,12 @@ export function getCachedPolyGroupMask(cacheId, polys, w, h, blurRadius) {
     applyCanvasRotation(mCtx, w, h);
 
     state.detectedFaces.forEach((lm) => {
-        polys.forEach((poly) => {
+        const pixelPolygons = typeof polys === 'function' ? polys(lm, origW, origH) :
+            polys.map((poly) => poly.map((idx) => ({ x: lm[idx].x * origW, y: lm[idx].y * origH })));
+        pixelPolygons.forEach((poly) => {
             mCtx.beginPath();
-            poly.forEach((idx, k) => {
-                const pt = lm.at(idx);
-                k === 0 ? mCtx.moveTo(pt.x * origW, pt.y * origH) : mCtx.lineTo(pt.x * origW, pt.y * origH);
+            poly.forEach((pt, k) => {
+                k === 0 ? mCtx.moveTo(pt.x, pt.y) : mCtx.lineTo(pt.x, pt.y);
             });
             mCtx.closePath();
             mCtx.fill();
@@ -312,6 +467,12 @@ export function getCachedPolyGroupMask(cacheId, polys, w, h, blurRadius) {
     for (let i = 0; i < w * h; i++) rawA[i] = md[i * 4 + 3];
     cachedPolyMasks[cacheId] = boxBlurGray(rawA, w, h, blurRadius);
     return cachedPolyMasks[cacheId];
+}
+
+export function getCachedUnderEyeMask(w, h) {
+    const origW = state.sourceCanvasSafe ? state.sourceCanvasSafe.width : w;
+    return getCachedPolyGroupMask('underEyeDc', [LM_POLYGONS.underEyeL, LM_POLYGONS.underEyeR], w, h,
+        Math.max(5, Math.round(origW * 0.012)), 'photo');
 }
 
 export function getMaskBounds(mask, w, h, pad) {

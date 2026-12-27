@@ -1,8 +1,8 @@
 import { ALL_PARTS, SVG_PART_DEFAULTS, createDefaultPhotoPartConfig } from '../config/parts-config.js';
-import { ENGRAVE_SLIDER } from '../config/sliders-config.js';
+import { ENGRAVE_SLIDER, ENGRAVE_SLIDERS_BY_PART } from '../config/sliders-config.js';
 
 export const state = {
-    // 현재 활성 탭 ('photo' | 'sketch' | 'engrave' | 'stamp') & 슬라이드 인덱스
+    // 현재 활성 탭과 슬라이드 인덱스
     currentTab: 'photo',
     currentSlide: 0,
 
@@ -14,6 +14,8 @@ export const state = {
     photoPartEnabled: {},
     partConfigs: {},
     partEnabled: {},
+    engravePartConfigs: {},
+    engravePartEnabled: {},
 
     // 각인용 SVG & 도장 설정
     svgThresh: ENGRAVE_SLIDER.defaultValue,
@@ -29,6 +31,7 @@ export const state = {
     faceLandmarker: null,
     hairSegmenter: null,
     sourceCanvasSafe: null,
+    showFaceAccessories: true,
     detectedFaces: null,
     segMaskRaw: null,
     segMaskW: 0,
@@ -45,9 +48,11 @@ export const state = {
     // 지우개 상태 및 단계별 실행 취소 스택
     eraserMode: false,
     sketchEraserSize: 12,
+    coloringEraserSize: 12,
     stampEraserSize: 12,
     sketchEraseHistory: [],
     engraveEraseHistory: [],
+    engraveErased: null,
     stampEraseHistory: [],
 
     // 마스크 캐시
@@ -63,6 +68,10 @@ export const state = {
     lastDimPx: { w: 0, h: 0 }
 };
 
+export function isColoringPreview() {
+    return state.currentTab === 'coloring';
+}
+
 export function invalidateImageCaches() {
     state.cachedPartMasks = {};
     state.cachedFgMask = null;
@@ -70,11 +79,13 @@ export function invalidateImageCaches() {
 }
 
 export function initSketchConfigs(useAi = false) {
-    const srcMap = (useAi && state.aiRecommendedConfigs) ? state.aiRecommendedConfigs : SVG_PART_DEFAULTS;
+    const recommended = useAi ? state.aiRecommendedConfigs : null;
+    const srcMap = recommended ?? SVG_PART_DEFAULTS;
     ALL_PARTS.forEach((p) => {
         state.partConfigs[p] = { ...srcMap[p] };
-        state.partEnabled[p] = true;
+        state.partEnabled[p] = p !== 'face';
     });
+    if (!recommended) state.partConfigs.all.skin = 0;
 }
 
 export function initPhotoConfigs() {
@@ -84,7 +95,15 @@ export function initPhotoConfigs() {
     });
 }
 
+export function initEngraveConfigs() {
+    for (const [part, controls] of Object.entries(ENGRAVE_SLIDERS_BY_PART)) {
+        state.engravePartConfigs[part] = Object.fromEntries(controls.map(({ key }) => [key, 0]));
+        state.engravePartEnabled[part] = true;
+    }
+}
+
 // 초기 실행 시 기본값 세팅
 initSketchConfigs(false);
 initPhotoConfigs();
+initEngraveConfigs();
 

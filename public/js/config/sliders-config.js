@@ -20,6 +20,12 @@ export const PHOTO_SLIDERS_BY_PART = {
         { key: 'sharp',    label: '전체 선명도', min: 0,   max: 100, step: 5, unit: '%' },
         { key: 'angle',    label: '기울기 회전', min: -45, max: 45,  step: 1, unit: '°' }
     ],
+    face: [
+        { key: 'toneup',  label: '얼굴 밝기',   min: -100, max: 100, step: 5, unit: '%', showPlus: true },
+        { key: 'smooth',  label: '피부결 정돈', min: 0,    max: 100, step: 5, unit: '%' },
+        { key: 'blemish', label: '잡티 제거',   min: 0,    max: 100, step: 5, unit: '%' },
+        { key: 'warmth',  label: '피부 색온도', min: -50,  max: 50,  step: 5, unit: '', showPlus: true }
+    ],
     hair: [
         { key: 'contrast', label: '머릿결 윤기(대비)', min: 100, max: 160, step: 2, unit: '%' },
         { key: 'bright',   label: '머리톤 밝기',       min: 60,  max: 140, step: 2, unit: '%' },
@@ -35,10 +41,10 @@ export const PHOTO_SLIDERS_BY_PART = {
         { key: 'contrast',   label: '눈빛 명암 대비',      min: 100, max: 160, step: 2, unit: '%' },
         { key: 'eyeCorner',  label: '눈꼬리(내림/올림)',   min: -50, max: 50,  step: 5, unit: '', showPlus: true },
         { key: 'eyeWrinkle', label: WRINKLE_LABELS.eyes,  min: 0,   max: 100, step: 5, unit: '%' },
-        { key: 'toneup',     label: '눈가 다크서클 완화',  min: 0,   max: 100, step: 5, unit: '%' }
+        { key: 'toneup',     label: '눈가 밝기/어둡기',    min: -100, max: 100, step: 5, unit: '%', showPlus: true }
     ],
     nose: [
-        { key: 'contrast',         label: '콧대 음영(입체감)',     min: 100, max: 150, step: 2, unit: '%' },
+        { key: 'shade',            label: '콧대 음영(입체감)',     min: -100, max: 100, step: 5, unit: '%', showPlus: true },
         { key: 'smooth',           label: '코 피부 매끈결(피지)',  min: 0,   max: 100, step: 5, unit: '%' },
         { key: 'nasolabialSmooth', label: WRINKLE_LABELS.nose,    min: 0,   max: 100, step: 5, unit: '%' }
     ],
@@ -51,27 +57,27 @@ export const PHOTO_SLIDERS_BY_PART = {
     ],
     ears: [
         { key: 'warmth', label: '귀 붉은기(홍조) 완화', min: -50, max: 0,   step: 5, unit: '', showPlus: true },
-        { key: 'toneup', label: '귀 톤 밝기',           min: 0,   max: 100, step: 5, unit: '%' }
+        { key: 'toneup', label: '귀 밝기/어둡기',       min: -100, max: 100, step: 5, unit: '%', showPlus: true }
     ],
     cheeks: [
         { key: 'smooth', label: '피부 매끈결(모공)', min: 0, max: 100, step: 5, unit: '%' },
-        { key: 'toneup', label: '볼 화사함(톤업)',   min: 0, max: 100, step: 5, unit: '%' },
+        { key: 'toneup', label: '볼 밝기/어둡기',   min: -100, max: 100, step: 5, unit: '%', showPlus: true },
         { key: 'blush',  label: '생기 블러셔(홍조)', min: 0, max: 100, step: 5, unit: '%' }
     ],
     chin: [
+        { key: 'toneup',   label: '턱 밝기/어둡기',   min: -100, max: 100, step: 5, unit: '%', showPlus: true },
         { key: 'smooth',   label: '턱선 매끈결',       min: 0,   max: 100, step: 5, unit: '%' },
-        { key: 'toneup',   label: '턱 톤업(밝기)',     min: 0,   max: 100, step: 5, unit: '%' },
-        { key: 'contrast', label: '턱선 음영(V라인)',  min: 100, max: 150, step: 2, unit: '%' }
+        { key: 'shade',    label: '턱선 음영(V라인)',  min: -100, max: 100, step: 5, unit: '%', showPlus: true }
     ],
     neck: [
         { key: 'neckWrinkle', label: WRINKLE_LABELS.neck, min: 0, max: 100, step: 5, unit: '%' },
         { key: 'smooth',      label: '목 피부결 정돈',    min: 0, max: 100, step: 5, unit: '%' },
-        { key: 'toneup',      label: '목 톤 맞춤(밝기)',  min: 0, max: 100, step: 5, unit: '%' }
+        { key: 'toneup',      label: '목 밝기/어둡기',    min: -100, max: 100, step: 5, unit: '%', showPlus: true }
     ],
     forehead: [
         { key: 'foreheadWrinkle', label: WRINKLE_LABELS.forehead, min: 0, max: 100, step: 5, unit: '%' },
         { key: 'smooth',          label: '이마 매끈결(트러블)',   min: 0, max: 100, step: 5, unit: '%' },
-        { key: 'toneup',          label: '이마 하이라이트(광채)', min: 0, max: 100, step: 5, unit: '%' }
+        { key: 'toneup',          label: '이마 밝기/어둡기',      min: -100, max: 100, step: 5, unit: '%', showPlus: true }
     ]
 };
 
@@ -82,7 +88,7 @@ export const SKETCH_SLIDERS = [
     // [기본 제어] 연필 스케치 탭의 모든 보정 목록에 공통 노출
     { key: 'blur',     label: '연필선 굵기 (블러)',    min: 1,   max: 35,   step: 1,   unit: 'px' },
     { key: 'contrast', label: '연필 진하기 (대비)',    min: 0.5, max: 3.0,  step: 0.1, unit: '배', fixed: 1 },
-    { key: 'shade',    label: '음영',                 min: 0.5, max: 2.5,  step: 0.1, unit: '',   fixed: 1 },
+    { key: 'shade',    label: '음영 밝기/어둡기',      min: -2.0, max: 0.5, step: 0.1, unit: '',   fixed: 1, showPlus: true },
     { key: 'edge',     label: '윤곽선 강조',          min: 0,   max: 4.0,  step: 0.1, unit: '',   fixed: 1 },
     { key: 'skin',     label: '피부 잡티(모공) 정돈', min: 0,   max: 15.0, step: 0.5, unit: 'px', fixed: 1 },
 
@@ -113,4 +119,61 @@ export const ENGRAVE_SLIDER = {
     step: 5,
     unit: '',
     defaultValue: 185
+};
+
+function engraveControl(key, label, effect, area, signed = false) {
+    return { key, label, effect, area, min: signed ? -100 : 0, max: 100, step: 5, unit: '%', showPlus: signed };
+}
+
+export const ENGRAVE_SLIDERS_BY_PART = {
+    all: [
+        engraveControl('personOutline', '인물 외곽선 보완', 'outline'),
+        engraveControl('smallDots', '작은 점 제거', 'spots'),
+        engraveControl('minimumStroke', '최소 선 굵기', 'minimum')
+    ],
+    face: [
+        engraveControl('faceOutline', '얼굴 윤곽선 보완', 'outline'),
+        engraveControl('skinSpots', '피부 점무늬 정리', 'spots'),
+        engraveControl('faceShadow', '그림자 면 축소', 'shadow')
+    ],
+    hair: [
+        engraveControl('hairDetail', '머릿결 선 간소화', 'detail'),
+        engraveControl('hairSpacing', '머릿결 여백 확보', 'spacing')
+    ],
+    forehead: [engraveControl('foreheadWrinkle', '이마 주름 완화', 'detail')],
+    eyebrows: [
+        engraveControl('browDensity', '눈썹 진하기', 'density', null, true),
+        engraveControl('browStrays', '잔털 정리', 'spots')
+    ],
+    eyes: [
+        engraveControl('eyeOutline', '눈꺼풀 윤곽선 보완', 'outline'),
+        engraveControl('eyelidStroke', '눈꺼풀 선 굵기', 'stroke', 'eyelidLine', true),
+        engraveControl('underEyeDetail', '눈 밑 잔선 완화', 'detail', 'underEye')
+    ],
+    nose: [
+        engraveControl('noseOutline', '코 윤곽선 보완', 'outline'),
+        engraveControl('nostrilDensity', '콧구멍 진하기', 'density', 'nostrils', true),
+        engraveControl('noseShadow', '콧대 그림자 완화', 'shadow')
+    ],
+    mouth: [
+        engraveControl('mouthOutline', '입술 윤곽선 보완', 'outline'),
+        engraveControl('lipStroke', '입술 사이 선 굵기', 'stroke', 'lipLine', true),
+        engraveControl('lipDetail', '입술 잔주름 정리', 'detail')
+    ],
+    ears: [
+        engraveControl('earOutline', '귀 외곽선 보완', 'outline'),
+        engraveControl('earDetail', '귀 안쪽 선 간소화', 'detail')
+    ],
+    cheeks: [
+        engraveControl('cheekShadow', '볼 그림자 완화', 'shadow'),
+        engraveControl('nasolabialDetail', '팔자주름 완화', 'detail', 'nasolabial')
+    ],
+    chin: [
+        engraveControl('beardDots', '턱수염 점 정리', 'spots'),
+        engraveControl('chinShadow', '턱밑 그림자 축소', 'shadow', 'underChin')
+    ],
+    neck: [
+        engraveControl('neckWrinkle', '목주름 정리', 'detail'),
+        engraveControl('neckShadow', '목 그림자 완화', 'shadow')
+    ]
 };

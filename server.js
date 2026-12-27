@@ -14,6 +14,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
   '.png': 'image/png',
+  '.ico': 'image/x-icon',
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.task': 'application/octet-stream',
@@ -22,7 +23,9 @@ const MIME_TYPES = {
 
 http.createServer((req, res) => {
   const cleanUrl = decodeURIComponent(req.url.split('?')[0]);
-  let filePath = path.join(PUBLIC_DIR, cleanUrl === '/' ? 'index.html' : cleanUrl);
+  const isEntryPage = cleanUrl === '/' || cleanUrl === '/index.html';
+  const relativePath = isEntryPage ? '/faceline.html' : cleanUrl;
+  const filePath = path.join(PUBLIC_DIR, relativePath === '/favicon.ico' ? '/images/favicon.ico' : relativePath);
 
   if (!filePath.startsWith(PUBLIC_DIR)) {
     res.writeHead(403);
@@ -41,5 +44,5 @@ http.createServer((req, res) => {
     res.end(data);
   });
 }).listen(PORT, IP, () => {
-  console.log(`서버 실행 중: http://${IP}:${PORT}`);
+  console.log(`서버 실행 중: http://${IP}:${PORT}/`);
 });

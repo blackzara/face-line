@@ -9,6 +9,7 @@ export const els = {
     sliderTrack:      document.getElementById('sliderTrack'),
     origCanvas:       document.getElementById('origCanvas'),
     sketchCanvas:     document.getElementById('sketchCanvas'),
+    coloringCanvas:   document.getElementById('coloringCanvas'),
     engraveCanvas:    document.getElementById('engraveCanvas'),
     stampCanvas:      document.getElementById('stampCanvas'),
     unitToggleBtn:    document.getElementById('unitToggleBtn'),
@@ -41,8 +42,8 @@ export const els = {
     eraserUndoBtn:    document.getElementById('eraserUndoBtn'),
     aiOptimize:       document.getElementById('aiOptimizeBtn'),
     reset:            document.getElementById('resetBtn'),
-    saveWhitePng:     document.getElementById('saveWhitePng'),
-    saveTransPng:     document.getElementById('saveTransPng'),
+    savePng:          document.getElementById('savePng'),
+    pngSaveDialog:    document.getElementById('pngSaveDialog'),
     saveEngraveSvg:   document.getElementById('saveEngraveSvg')
 };
 

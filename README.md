@@ -12,7 +12,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory public
 
 브라우저에서 [Face-line](http://127.0.0.1:8000/faceline.html)을 엽니다. HTML을 파일로 직접 열면 모듈과 모델 로딩이 제한될 수 있습니다.
 
-Node.js로 실행하려면 [server.js](server.js)의 IP를 PC에 할당된 주소 또는 `127.0.0.1`로 맞추고 `node server.js`를 실행합니다. 기본 설정의 접속 주소는 `http://192.168.0.9:8080/faceline.html`입니다. 서버 루트에는 index.html이 없으므로 파일명을 포함합니다.
+Node.js로 실행하려면 [server.js](server.js)의 IP를 PC에 할당된 주소 또는 `127.0.0.1`로 맞추고 `node server.js`를 실행합니다. 기본 설정의 접속 주소는 `http://192.168.0.9:8080/`입니다. `/index.html`과 `/faceline.html`로도 같은 화면을 열 수 있습니다.
 
 ## 사용 방법
 

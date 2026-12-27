@@ -56,18 +56,30 @@ function createMicroSliderRow(labelTxt, min, max, val, unit, disabled, onChangeV
 }
 
 export function selectStampLayer(layerId) {
-    if (!state.stampLayers.some((l) => l.id === layerId)) return;
+    if (layerId !== null && !state.stampLayers.some((l) => l.id === layerId)) return;
     state.activeStampLayerId = layerId;
     renderStampLayerRows();
     renderStampPreview(updateDimensionDisplay);
     updateZoomBadge();
 }
 
+function createLayerCheckbox(text, checked) {
+    const label = document.createElement('label');
+    label.className = 'stamp-layer-check';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = Boolean(checked);
+    const caption = document.createElement('span');
+    caption.textContent = text;
+    label.append(checkbox, caption);
+    return { label, checkbox };
+}
+
 export function renderStampLayerRows() {
     if (!els.stampLayerList) return;
     ensureImageStampLayer();
 
-    if (state.currentSlide !== 3) {
+    if (state.currentSlide !== 4) {
         els.stampLayerList.textContent = '';
         return;
     }
@@ -80,25 +92,13 @@ export function renderStampLayerRows() {
 
         row.addEventListener('click', (e) => {
             if (e.target.closest('input, select, button, label')) return;
-            if (state.activeStampLayerId !== layer.id) selectStampLayer(layer.id);
+            selectStampLayer(state.activeStampLayerId === layer.id ? null : layer.id);
         });
 
         const mainLine = document.createElement('div');
         mainLine.className = 'stamp-layer-main';
 
-        const lockLabel = document.createElement('label');
-        Object.assign(lockLabel.style, {
-            display: 'inline-flex', alignItems: 'center', gap: '3px',
-            fontSize: '0.76rem', fontWeight: '700', color: '#334155',
-            whiteSpace: 'nowrap', cursor: 'pointer', flexShrink: '0'
-        });
-        const lockChk = document.createElement('input');
-        lockChk.type = 'checkbox';
-        lockChk.checked = Boolean(layer.locked);
-        lockChk.style.margin = '0';
-        const lockTxt = document.createElement('span');
-        lockTxt.textContent = '고정';
-        lockLabel.append(lockChk, lockTxt);
+        const { label: lockLabel, checkbox: lockChk } = createLayerCheckbox('고정', layer.locked);
 
         lockChk.addEventListener('change', () => {
             layer.locked = lockChk.checked;
@@ -127,7 +127,6 @@ export function renderStampLayerRows() {
                 state.zoomPanX = 0;
                 state.zoomPanY = 0;
                 applyCanvasZoomTransform();
-                renderStampPreview(updateDimensionDisplay);
             });
 
             mainLine.append(titleSpan, centerBtn, lockLabel);
@@ -260,7 +259,17 @@ export function renderStampLayerRows() {
                 renderStampPreview(updateDimensionDisplay);
             });
 
-            mainLine.append(titleSpan, thickLabel, thickVal, thickRng, lockLabel, delBtn);
+            const { label: transparentLabel, checkbox: transparentChk } = createLayerCheckbox('투명', layer.transparent);
+            transparentChk.addEventListener('change', () => {
+                layer.transparent = transparentChk.checked;
+                renderStampPreview(updateDimensionDisplay);
+            });
+
+            const actions = document.createElement('div');
+            actions.className = 'stamp-border-actions';
+            actions.append(transparentLabel, lockLabel, delBtn);
+            mainLine.classList.add('stamp-border-main');
+            mainLine.append(titleSpan, thickLabel, thickVal, thickRng, actions);
             row.appendChild(mainLine);
 
             row.appendChild(createMicroSliderRow('크기', 10, 10000, layer.size || 95, '%', Boolean(layer.locked), (v) => {
@@ -315,6 +324,7 @@ export function initStampUIEvents() {
                 shape,
                 size: defaultSize,
                 thick: defaultThick,
+                transparent: false,
                 locked: false
             });
         }

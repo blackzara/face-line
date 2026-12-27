@@ -24,7 +24,7 @@ export function ensureImageStampLayer() {
             state.stampLayers.splice(idx, 1);
             state.stampLayers.unshift(imgLayer);
         }
-        if (!state.activeStampLayerId || !state.stampLayers.some((l) => l.id === state.activeStampLayerId)) {
+        if (state.activeStampLayerId !== null && !state.stampLayers.some((l) => l.id === state.activeStampLayerId)) {
             state.activeStampLayerId = imgLayer.id;
         }
     }
@@ -152,8 +152,37 @@ function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFa
     });
 }
 
+export function getStampViewTransform() {
+    const { width, height, clientWidth, clientHeight } = els.stampCanvas;
+    const scale = state.currentSlide === 4 ? state.zoomScale : 1;
+    const displayScale = Math.min(clientWidth / width, clientHeight / height) || 1;
+    return {
+        scale,
+        x: width * (1 - scale) / 2 + (scale > 1 ? state.zoomPanX / displayScale : 0),
+        y: height * (1 - scale) / 2 + (scale > 1 ? state.zoomPanY / displayScale : 0)
+    };
+}
+
+export function getStampPreviewPlacement() {
+    if (!state.stampMeta) return null;
+    const { dx, dy, dw, dh } = state.stampMeta;
+    const { scale, x, y } = getStampViewTransform();
+    return { dx: dx * scale + x, dy: dy * scale + y, dw: dw * scale, dh: dh * scale };
+}
+
 export function renderStampPreview(onDimensionUpdate = null) {
     if (!els.stampCanvas) return;
+    drawStamp(els.stampCanvas);
+    onDimensionUpdate?.();
+}
+
+export function createStampExportCanvas() {
+    const canvas = document.createElement('canvas');
+    drawStamp(canvas);
+    return canvas;
+}
+
+function drawStamp(canvas) {
     const imgLayer = ensureImageStampLayer();
     const hasImage = Boolean(state.stampGray && els.engraveCanvas.width > 0);
     const activeColor = state.stampColor;
@@ -166,12 +195,18 @@ export function renderStampPreview(onDimensionUpdate = null) {
 
     const sh = Math.max(baseH, 600);
     const sw = Math.round(sh * realAspect);
-    els.stampCanvas.width = sw;
-    els.stampCanvas.height = sh;
+    canvas.width = sw;
+    canvas.height = sh;
 
     const side = Math.min(sw, sh), cx = sw / 2, cy = sh / 2;
-    const ctx = els.stampCanvas.getContext('2d');
+    const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, sw, sh);
+    const isPreview = canvas === els.stampCanvas;
+    if (isPreview) {
+        // 화면 영역 밖의 도장 선도 축소하면 다시 보이도록 그리기 전에 배율을 적용한다.
+        const { scale, x, y } = getStampViewTransform();
+        ctx.setTransform(scale, 0, 0, scale, x, y);
+    }
 
     const getLayerGeom = (l) => {
         const pct = (l.size || 95) / 100;
@@ -187,20 +222,25 @@ export function renderStampPreview(onDimensionUpdate = null) {
     const sortedBySize = borderLayers.slice().sort((a, b) => b.size - a.size);
     const outerLayer = sortedBySize[0] || null;
     const outerG = outerLayer ? getLayerGeom(outerLayer) : { rx: (side / 2) * 0.92, ry: (side / 2) * 0.92, cx, cy };
+    const innerLayer = sortedBySize.at(-1);
+    const innerG = innerLayer && getLayerGeom(innerLayer);
+    const innerInset = innerLayer?.thick ?? 6;
 
     if (outerLayer && state.stampInvert) {
         ctx.save();
         buildStampPath(ctx, outerLayer.shape, outerG.cx, outerG.cy, outerG.rx, outerG.ry, 0);
-        ctx.clip();
         ctx.fillStyle = activeColor;
-        ctx.fillRect(0, 0, sw, sh);
+        ctx.fill();
         ctx.restore();
     }
 
     const useWhiteInk = Boolean(outerLayer && state.stampInvert);
 
     const drawStampImage = () => {
-        if (!hasImage) { state.stampMeta = null; return; }
+        if (!hasImage) {
+            if (isPreview) state.stampMeta = null;
+            return;
+        }
         const inkCanvas = document.createElement('canvas');
         inkCanvas.width = baseW;
         inkCanvas.height = baseH;
@@ -232,14 +272,11 @@ export function renderStampPreview(onDimensionUpdate = null) {
         iCtx.putImageData(iImg, 0, 0);
 
         const imgScale = (imgLayer.scalePct || 100) / 100;
-        const lockedBorders = borderLayers.filter((l) => l.locked).sort((a, b) => a.size - b.size);
-        const lockedLayer = lockedBorders[0] || null;
-        const clipG = lockedLayer ? getLayerGeom(lockedLayer) : outerG;
         const baseArea = side * 0.72;
 
         let fitRatio = 1.0, drawW = baseW, drawH = baseH, drawX = 0, drawY = 0, inkVisibleW = baseW, inkVisibleH = baseH;
-        const boundW = lockedLayer ? clipG.rx * 2 : sw;
-        const boundH = lockedLayer ? clipG.ry * 2 : sh;
+        const boundW = innerG ? Math.max(8, innerG.rx - innerInset) * 2 : sw;
+        const boundH = innerG ? Math.max(8, innerG.ry - innerInset) * 2 : sh;
 
         if (hasInk) {
             const inkW = Math.max(10, inkMaxX - inkMinX + 1);
@@ -276,10 +313,10 @@ export function renderStampPreview(onDimensionUpdate = null) {
             drawY = cy - drawH / 2 + (imgLayer.offY || 0);
         }
 
-        state.stampMeta = { dx: drawX, dy: drawY, dw: drawW, dh: drawH, visibleW: inkVisibleW };
+        if (isPreview) state.stampMeta = { dx: drawX, dy: drawY, dw: drawW, dh: drawH };
         ctx.save();
-        if (lockedLayer) {
-            buildStampPath(ctx, lockedLayer.shape, clipG.cx, clipG.cy, clipG.rx, clipG.ry, lockedLayer.thick * 0.5);
+        if (innerLayer) {
+            buildStampPath(ctx, innerLayer.shape, innerG.cx, innerG.cy, innerG.rx, innerG.ry, innerInset);
             ctx.clip();
         }
         ctx.drawImage(inkCanvas, drawX, drawY, drawW, drawH);
@@ -344,6 +381,7 @@ export function renderStampPreview(onDimensionUpdate = null) {
 
     const drawStampBorders = () => {
         borderLayers.forEach((layer) => {
+            if (layer.transparent) return;
             const g = getLayerGeom(layer);
             ctx.save();
             ctx.strokeStyle = activeColor;
@@ -363,5 +401,4 @@ export function renderStampPreview(onDimensionUpdate = null) {
         drawStampImage(); drawStampTexts(); drawStampBorders();
     }
 
-    if (onDimensionUpdate) onDimensionUpdate();
 }

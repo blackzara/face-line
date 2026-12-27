@@ -1,11 +1,17 @@
 import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
-import { SUB_PARTS, LM_POLYGONS } from '../config/parts-config.js';
+import { SUB_PARTS, LM_POLYGONS, getMarionettePolygons } from '../config/parts-config.js';
 import { boxBlurGray, getCachedPartMask, getCachedFgMask, getCachedPolyGroupMask, getMaskBounds, applyCanvasRotation } from './mask-engine.js';
 import { buildFilteredSourceCanvas } from './photo-engine.js';
+import { getEditedForegroundMask } from './region-edits.js';
+import { getControlMaskSize } from './control-mask-size.js';
+import { getVisibleAccessoryMask } from './face-accessory.js';
+import { buildEngraveInk } from './engrave-controls.js';
 
 let processRafId = null;
 let isSketchDirty = false;
+let engraveRafId = null;
+let pendingStampUpdate;
 
 export function scheduleProcessImage(callbacks) {
     if (processRafId !== null) return;
@@ -32,7 +38,8 @@ function computeSketchGrayMap(grayOrig, w, h, cfg) {
             const gBase = smoothGray[i];
             const gBlur = blurGray[i];
             let dodge = gBlur <= 1 ? 255 : Math.min(255, (gBase * 255) / gBlur);
-            dodge *= Math.pow(gBase / 255, 0.35 * (cfg.shade - 0.5));
+            const shadeBase = (cfg.shade > 0 ? Math.max(1, gBase) : gBase) / 255;
+            dodge *= Math.pow(shadeBase, -0.35 * cfg.shade);
 
             let edgeMag = 0;
             if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && cfg.edge > 0) {
@@ -56,11 +63,10 @@ function computeSketchGrayMap(grayOrig, w, h, cfg) {
 /**
  * 눈꺼풀 클리핑 및 하이라이트 빛점(Catchlight)을 포함한 눈동자 선명도 보강
  */
-function enhancePupilsWithCatchlight(finalGray, w, h, strengthPct) {
-    if (!strengthPct || strengthPct <= 0 || !state.detectedFaces || !state.detectedFaces.length) return;
+function buildPupilToneMap(w, h) {
     const origW = state.sourceCanvasSafe ? state.sourceCanvasSafe.width : w;
     const origH = state.sourceCanvasSafe ? state.sourceCanvasSafe.height : h;
-    const alpha = Math.min(1, strengthPct / 100);
+    const size = getControlMaskSize('sketch:pupilSharp');
 
     const pCvs = document.createElement('canvas');
     pCvs.width = w;
@@ -102,6 +108,7 @@ function enhancePupilsWithCatchlight(finalGray, w, h, strengthPct) {
                 irisR = Math.max(3, eyeW * 0.23);
             }
 
+            irisR = Math.max(1.5, irisR + size);
             ctx.save();
             // 눈꺼풀 윤곽선 안쪽으로 엄격 클리핑 (흰자 및 눈꺼풀 밖 침범 방지)
             ctx.beginPath();
@@ -141,7 +148,24 @@ function enhancePupilsWithCatchlight(finalGray, w, h, strengthPct) {
 
     ctx.restore();
 
-    const pData = pCvs.getContext('2d').getImageData(0, 0, w, h).data;
+    return ctx.getImageData(0, 0, w, h).data;
+}
+
+export function getSketchPupilMask(w, h) {
+    const mask = new Uint8ClampedArray(w * h);
+    if (!state.detectedFaces?.length) return mask;
+    const pixels = buildPupilToneMap(w, h);
+    for (let i = 0; i < mask.length; i++) {
+        const value = pixels[i * 4];
+        if (value < 120 || value > 140) mask[i] = Math.abs(128 - value) * 2;
+    }
+    return mask;
+}
+
+function enhancePupilsWithCatchlight(finalGray, w, h, strengthPct) {
+    if (!strengthPct || strengthPct <= 0 || !state.detectedFaces?.length) return;
+    const alpha = Math.min(1, strengthPct / 100);
+    const pData = buildPupilToneMap(w, h);
     for (let i = 0; i < w * h; i++) {
         const val = pData[i * 4];
         if (val < 120) {
@@ -263,6 +287,20 @@ function enhancePupilsWithCatchlight(finalGray, w, h, strengthPct) {
 //     }
 // }
 
+export function scheduleEngravePreview(onStampUpdate) {
+    pendingStampUpdate = onStampUpdate;
+    if (engraveRafId === null) engraveRafId = requestAnimationFrame(syncPendingEngravePreview);
+}
+
+export function syncPendingEngravePreview() {
+    if (engraveRafId === null) return;
+    const onStampUpdate = pendingStampUpdate;
+    cancelAnimationFrame(engraveRafId);
+    engraveRafId = null;
+    pendingStampUpdate = null;
+    renderEngravePreview(true, onStampUpdate);
+}
+
 export function renderEngravePreview(refreshStampImage = true, onStampUpdate = null) {
     if (!state.engraveGray) return;
     const w = els.sketchCanvas.width;
@@ -278,12 +316,11 @@ export function renderEngravePreview(refreshStampImage = true, onStampUpdate = n
     const ctx = els.engraveCanvas.getContext('2d');
     const image = ctx.createImageData(w, h);
 
-    state.engraveInk = new Uint8ClampedArray(w * h);
-    state.engraveInk.fill(255);
+    state.engraveInk = buildEngraveInk(state.engraveGray, w, h, threshold,
+        () => els.origCanvas.getContext('2d').getImageData(0, 0, w, h).data);
 
-    for (let i = 0; i < state.engraveGray.length; i++) {
-        if (state.engraveGray[i] >= threshold) continue;
-        state.engraveInk[i] = 0;
+    for (let i = 0; i < state.engraveInk.length; i++) {
+        if (state.engraveInk[i]) continue;
         const idx = i * 4;
         image.data[idx] = r;
         image.data[idx + 1] = g;
@@ -291,6 +328,7 @@ export function renderEngravePreview(refreshStampImage = true, onStampUpdate = n
         image.data[idx + 3] = 255;
     }
     ctx.putImageData(image, 0, 0);
+    els.engraveCanvas.dispatchEvent(new Event('faceline:engrave-redrawn'));
 
     if (refreshStampImage) {
         state.stampGray = new Uint8ClampedArray(state.engraveInk);
@@ -316,9 +354,11 @@ export function redrawSketchAndEngraveFromGray(onStampUpdate = null) {
         out[idx + 3] = 255 - val;
     }
     outCtx.putImageData(outImg, 0, 0);
+    els.sketchCanvas.dispatchEvent(new Event('faceline:sketch-redrawn'));
 
     state.engraveGray = new Uint8ClampedArray(state.lastSketchGray);
     state.engraveEraseHistory = [];
+    state.engraveErased = null;
     renderEngravePreview(true, onStampUpdate);
 }
 
@@ -339,9 +379,10 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
     const origData = imgObj.data;
     const grayOrig = new Uint8ClampedArray(w * h);
     const needSketchNow = forceFullPipeline || state.currentTab !== 'photo';
+    const removeBackground = els.bgRemoveChk.checked;
 
-    if (els.bgRemoveChk.checked) {
-        const fgMask = getCachedFgMask(w, h);
+    if (removeBackground) {
+        const fgMask = getEditedForegroundMask(w, h) ?? getCachedFgMask(w, h);
         for (let i = 0; i < w * h; i++) {
             const idx = i * 4;
             const finalA = (fgMask[i] / 255) * (origData[idx + 3] / 255);
@@ -382,7 +423,7 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
         SUB_PARTS.forEach((part) => {
             if (!state.partEnabled[part]) return;
             const cfg = state.partConfigs[part];
-            const pMask = getCachedPartMask(part, w, h);
+            const pMask = getCachedPartMask(part === 'chin' ? 'chinJawline' : part, w, h, 'sketch');
             const b = getMaskBounds(pMask, w, h, Math.ceil((cfg.skin || 0) + (cfg.blur || 0)) + 2);
             if (!b) return;
 
@@ -409,32 +450,47 @@ export function processImage({ onStampUpdate, onDimensionUpdate, forceFullPipeli
 
     if (state.detectedFaces) {
         const wBlurRad = Math.max(4, Math.round(origW * 0.01));
-        const fadeSketchWrinkle = (cacheId, polys, fadePct) => {
-            if (!fadePct || fadePct <= 0) return;
-            const wMask = getCachedPolyGroupMask(cacheId, polys, w, h, wBlurRad);
+        const fadeWrinkleMask = (wMask, fadePct, softened) => {
             const amt = fadePct / 100;
             for (let i = 0; i < w * h; i++) {
                 const m = (wMask[i] / 255) * amt;
-                if (m > 0) finalGray[i] = finalGray[i] * (1 - m) + 255 * m;
+                if (m > 0) finalGray[i] = finalGray[i] * (1 - m) + (softened?.[i] ?? 255) * m;
             }
         };
 
+        const fadeSketchWrinkle = (cacheId, polys, fadePct) => {
+            if (fadePct > 0) fadeWrinkleMask(getCachedPolyGroupMask(cacheId, polys, w, h, wBlurRad, 'sketch'), fadePct);
+        };
         if (state.partEnabled.eyebrows) fadeSketchWrinkle('sk_glabella', [LM_POLYGONS.glabella], state.partConfigs.eyebrows.wrinkleFade);
-        if (state.partEnabled.forehead) fadeSketchWrinkle('sk_forehead', [LM_POLYGONS.foreheadWrinkle], state.partConfigs.forehead.wrinkleFade);
+        const foreheadFade = state.partConfigs.forehead.wrinkleFade;
+        if (state.partEnabled.forehead && foreheadFade > 0) {
+            // 이마의 넓은 명암은 살리고, 주름처럼 좁은 선 대비만 줄인다.
+            const softened = boxBlurGray(finalGray, w, h, Math.max(2, Math.round(origW * 0.004)));
+            fadeWrinkleMask(getCachedPartMask('forehead', w, h, 'sketch'), foreheadFade, softened);
+        }
         if (state.partEnabled.eyes) {
             fadeSketchWrinkle('sk_eyes', [LM_POLYGONS.crowFeetL, LM_POLYGONS.crowFeetR, LM_POLYGONS.underEyeL, LM_POLYGONS.underEyeR], state.partConfigs.eyes.wrinkleFade);
             const pupilAmt = Math.max(state.partConfigs.eyes.pupilSharp || 0, state.partConfigs.all.pupilSharp || 0);
             if (pupilAmt > 0) enhancePupilsWithCatchlight(finalGray, w, h, pupilAmt);
         }
         if (state.partEnabled.nose) fadeSketchWrinkle('sk_nose', [LM_POLYGONS.nasolabialL, LM_POLYGONS.nasolabialR], state.partConfigs.nose.wrinkleFade);
-        if (state.partEnabled.mouth) fadeSketchWrinkle('sk_mouth', [LM_POLYGONS.marionetteL, LM_POLYGONS.marionetteR], state.partConfigs.mouth.wrinkleFade);
-        if (state.partEnabled.neck && state.partConfigs.neck.wrinkleFade > 0) {
-            const nMask = getCachedPartMask('neck', w, h);
-            const nAmt = state.partConfigs.neck.wrinkleFade / 100;
-            for (let i = 0; i < w * h; i++) {
-                const m = (nMask[i] / 255) * nAmt;
-                if (m > 0) finalGray[i] = finalGray[i] * (1 - m) + 255 * m;
-            }
+        if (state.partEnabled.mouth) fadeSketchWrinkle('sk_mouth', getMarionettePolygons, state.partConfigs.mouth.wrinkleFade);
+        const neckFade = state.partConfigs.neck.wrinkleFade;
+        if (state.partEnabled.neck && neckFade > 0) fadeWrinkleMask(getCachedPartMask('neck', w, h, 'sketch'), neckFade);
+    }
+
+    // 장신구에는 공통 스케치 스타일만 적용하고 얼굴 부위별 보정은 제외한다.
+    const accessoryMask = getVisibleAccessoryMask(w, h);
+    if (accessoryMask) {
+        for (let i = 0; i < finalGray.length; i++) {
+            finalGray[i] += (baseGray[i] - finalGray[i]) * (accessoryMask[i] / 255);
+        }
+    }
+
+    if (removeBackground) {
+        // 윤곽선 필터가 이미 삭제된 배경에 선을 다시 만들지 않게 한다.
+        for (let i = 0; i < finalGray.length; i++) {
+            if (origData[i * 4 + 3] === 0) finalGray[i] = 255;
         }
     }
 

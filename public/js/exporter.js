@@ -1,7 +1,10 @@
-import { state } from './core/state.js';
+import { state, isColoringPreview } from './core/state.js';
 import { els } from './core/dom.js';
-import { renderStampPreview } from './engines/stamp-engine.js';
-import { SIZE_UNITS, STAMP_PRINT_DPI, updateDimensionDisplay } from './ui/viewport-ui.js';
+import { createStampExportCanvas } from './engines/stamp-engine.js';
+import { createColoringVector } from './engines/photo-vector.js';
+import { syncPendingSketchIfNeeded, syncPendingEngravePreview } from './engines/sketch-engine.js';
+import { DEFAULT_PAPER_IMAGE_SCALE, encodePaperPng, fitImageOnPage, getPaperSize, makePaperCanvas } from './engines/paper-export.js';
+import { SIZE_UNITS, STAMP_PRINT_DPI } from './ui/viewport-ui.js';
 
 function triggerDownload(url, filename) {
     const a = document.createElement('a');
@@ -13,7 +16,7 @@ function triggerDownload(url, filename) {
 }
 
 function canSaveStampAlone() {
-    return state.currentSlide === 3 && state.stampLayers.some((l) => l.type !== 'image');
+    return state.currentSlide === 4 && state.stampLayers.some((l) => l.type !== 'image');
 }
 
 function getSvgPhysicalAttrs(wPx, hPx) {
@@ -25,7 +28,7 @@ function getSvgPhysicalAttrs(wPx, hPx) {
     return { width: (mmW / 10).toFixed(2) + 'cm', height: (mmH / 10).toFixed(2) + 'cm' };
 }
 
-function buildRleSvgBlob(width, height, physAttrs, fillColor, isInkPixel) {
+function buildRleSvg(width, height, fillColor, isInkPixel) {
     const paths = [];
     for (let y = 0; y < height; y++) {
         let rs = -1;
@@ -42,10 +45,7 @@ function buildRleSvgBlob(width, height, physAttrs, fillColor, isInkPixel) {
 
     const ns = 'http://www.w3.org/2000/svg';
     const svgEl = document.createElementNS(ns, 'svg');
-    svgEl.setAttribute('xmlns', ns);
     svgEl.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    svgEl.setAttribute('width', physAttrs.width);
-    svgEl.setAttribute('height', physAttrs.height);
 
     const pathEl = document.createElementNS(ns, 'path');
     pathEl.setAttribute('d', paths.join(''));
@@ -53,84 +53,158 @@ function buildRleSvgBlob(width, height, physAttrs, fillColor, isInkPixel) {
     pathEl.setAttribute('shape-rendering', 'crispEdges');
     svgEl.appendChild(pathEl);
 
-    return new Blob(['\n' + new XMLSerializer().serializeToString(svgEl)], { type: 'image/svg+xml;charset=utf-8' });
+    return svgEl;
 }
 
-function exportStampAsSvg() {
-    renderStampPreview(updateDimensionDisplay);
-    const w = els.stampCanvas.width;
-    const h = els.stampCanvas.height;
-    const imgData = els.stampCanvas.getContext('2d').getImageData(0, 0, w, h).data;
-    const phys = getSvgPhysicalAttrs(state.lastDimPx.w || w, state.lastDimPx.h || h);
-
-    const blob = buildRleSvgBlob(w, h, phys, state.stampColor, (x, y) => imgData[(y * w + x) * 4 + 3] > 128);
+function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
-    triggerDownload(url, 'stamp_engraving.svg');
+    triggerDownload(url, filename);
     URL.revokeObjectURL(url);
 }
 
+function exportSvg(svg, source, paper, filename) {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const phys = paper ? { width: paper.width + 'mm', height: paper.height + 'mm' } :
+        getSvgPhysicalAttrs(state.lastDimPx.w || source.width, state.lastDimPx.h || source.height);
+    if (paper) {
+        const page = document.createElementNS(namespace, 'svg');
+        page.setAttribute('viewBox', '0 0 ' + paper.width + ' ' + paper.height);
+        const placement = fitImageOnPage(source, paper.width, paper.height, paper.scalePercent);
+        for (const [key, value] of Object.entries(placement)) svg.setAttribute(key, value.toFixed(4));
+        page.append(svg);
+        svg = page;
+    }
+    svg.setAttribute('xmlns', namespace);
+    svg.setAttribute('width', phys.width);
+    svg.setAttribute('height', phys.height);
+    const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' });
+    downloadBlob(blob, filename);
+}
+
+function getExportCanvas() {
+    if (state.currentTab === 'photo') return state.sourceCanvasSafe ? els.origCanvas : null;
+    if (!state.lastSketchGray && !canSaveStampAlone()) return null;
+    if (state.currentTab === 'stamp') return createStampExportCanvas();
+    if (isColoringPreview()) return els.coloringCanvas;
+    return state.currentTab === 'engrave' ? els.engraveCanvas : els.sketchCanvas;
+}
+
+const PNG_NAMES = {
+    photo: ['photo_retouched_white.png', 'photo_retouched.png'],
+    sketch: ['pencil_sketch_white.png', 'pencil_sketch_transparent.png'],
+    engrave: ['engraving_white.png', 'engraving_transparent.png'],
+    stamp: ['stamp_white.png', 'stamp_transparent.png'],
+    coloring: ['coloring_page.png', 'coloring_page_transparent.png']
+};
+
 export function initExportEvents() {
-    els.saveWhitePng.addEventListener('click', () => {
-        if (state.currentSlide === 0) {
-            if (!state.sourceCanvasSafe) return alert('먼저 사진을 선택해 주세요.');
-            const t = document.createElement('canvas');
-            t.width = els.origCanvas.width;
-            t.height = els.origCanvas.height;
-            const ctx = t.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, t.width, t.height);
-            ctx.drawImage(els.origCanvas, 0, 0);
-            triggerDownload(t.toDataURL('image/png'), 'photo_retouched_white.png');
-            return;
-        }
-        if (!state.lastSketchGray && !canSaveStampAlone()) {
-            return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
-        }
-        const src = state.currentSlide === 3 ? els.stampCanvas : els.sketchCanvas;
-        if (state.currentSlide === 3) renderStampPreview(updateDimensionDisplay);
-        const t = document.createElement('canvas');
-        t.width = src.width;
-        t.height = src.height;
-        const ctx = t.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, t.width, t.height);
-        ctx.drawImage(src, 0, 0);
-        triggerDownload(t.toDataURL('image/png'), state.currentSlide === 3 ? 'stamp_white.png' : 'pencil_sketch_white.png');
-    });
+    const paperSelect = document.getElementById('exportPaper');
+    const orientation = document.getElementById('exportOrientation');
+    const imageScale = document.getElementById('exportImageScale');
+    const printStyle = document.createElement('style');
+    let printSheet;
 
-    els.saveTransPng.addEventListener('click', () => {
-        if (state.currentSlide === 0) {
-            if (!state.sourceCanvasSafe) return alert('먼저 사진을 선택해 주세요.');
-            triggerDownload(els.origCanvas.toDataURL('image/png'), 'photo_retouched.png');
-            return;
-        }
-        if (!state.lastSketchGray && !canSaveStampAlone()) {
-            return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
-        }
-        if (state.currentSlide === 3) {
-            renderStampPreview(updateDimensionDisplay);
-            triggerDownload(els.stampCanvas.toDataURL('image/png'), 'stamp_transparent.png');
-            return;
-        }
-        triggerDownload(els.sketchCanvas.toDataURL('image/png'), 'pencil_sketch_transparent.png');
+    paperSelect.addEventListener('change', () => {
+        orientation.disabled = imageScale.disabled = paperSelect.value === 'original';
     });
+    function readImageScale() {
+        const value = imageScale.valueAsNumber;
+        return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : DEFAULT_PAPER_IMAGE_SCALE;
+    }
+    imageScale.addEventListener('change', () => { imageScale.value = String(readImageScale()); });
 
+    function selectedPaper(source, printFallback = false) {
+        const paper = getPaperSize(paperSelect.value, orientation.value, source) ??
+            (printFallback ? getPaperSize('a4', 'auto', source) : null);
+        return paper && { ...paper, scalePercent: readImageScale() };
+    }
+
+    async function exportPng(whiteBackground) {
+        syncPendingEngravePreview();
+        const source = getExportCanvas();
+        if (!source) return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
+        const filename = PNG_NAMES[state.currentTab][whiteBackground ? 0 : 1];
+        const paper = selectedPaper(source);
+        if (paper) {
+            try {
+                const page = makePaperCanvas(source, paper, STAMP_PRINT_DPI, whiteBackground);
+                downloadBlob(await encodePaperPng(page, STAMP_PRINT_DPI), filename);
+            } catch (error) {
+                console.error('용지 크기의 PNG 저장 실패', error);
+                alert('용지 크기에 맞춘 PNG를 저장하지 못했습니다.');
+            }
+            return;
+        }
+        if (!whiteBackground) {
+            triggerDownload(source.toDataURL('image/png'), filename);
+            return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = source.width;
+        canvas.height = source.height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(source, 0, 0);
+        triggerDownload(canvas.toDataURL('image/png'), filename);
+    }
+
+    els.savePng.addEventListener('click', () => els.pngSaveDialog.showModal());
+    els.pngSaveDialog.addEventListener('submit', (event) => {
+        const background = event.submitter?.value;
+        if (background !== 'white' && background !== 'transparent') return;
+        event.preventDefault();
+        els.pngSaveDialog.close();
+        exportPng(background === 'white');
+    });
     els.saveEngraveSvg.addEventListener('click', () => {
-        if (!state.lastSketchGray && !canSaveStampAlone()) {
-            return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
-        }
         setTimeout(() => {
-            if (state.currentSlide === 3) {
-                exportStampAsSvg();
+            syncPendingSketchIfNeeded();
+            syncPendingEngravePreview();
+            if (!state.lastSketchGray && !canSaveStampAlone()) {
+                return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
+            }
+            if (isColoringPreview()) {
+                const canvas = els.coloringCanvas;
+                exportSvg(createColoringVector(canvas), canvas, selectedPaper(canvas), 'coloring_page.svg');
                 return;
             }
-            const w = els.engraveCanvas.width;
-            const h = els.engraveCanvas.height;
-            const phys = getSvgPhysicalAttrs(w, h);
-            const blob = buildRleSvgBlob(w, h, phys, state.engraveColor, (x, y) => state.engraveInk[y * w + x] === 0);
-            const url = URL.createObjectURL(blob);
-            triggerDownload(url, 'pencil_sketch_engraving.svg');
-            URL.revokeObjectURL(url);
+            if (state.currentTab === 'stamp') {
+                const canvas = createStampExportCanvas();
+                const { width: w, height: h } = canvas;
+                const { data } = canvas.getContext('2d').getImageData(0, 0, w, h);
+                const svg = buildRleSvg(w, h, state.stampColor, (x, y) => data[(y * w + x) * 4 + 3] > 128);
+                exportSvg(svg, canvas, selectedPaper(canvas), 'stamp_engraving.svg');
+                return;
+            }
+            const canvas = els.engraveCanvas;
+            const { width: w, height: h } = canvas;
+            const svg = buildRleSvg(w, h, state.engraveColor, (x, y) => state.engraveInk[y * w + x] === 0);
+            exportSvg(svg, canvas, selectedPaper(canvas), 'pencil_sketch_engraving.svg');
         }, 20);
     });
+
+    function clearPrintSheet() {
+        printSheet?.remove();
+        printSheet = null;
+        printStyle.remove();
+        document.body.classList.remove('printing-face-line');
+    }
+
+    window.addEventListener('beforeprint', () => {
+        clearPrintSheet();
+        syncPendingEngravePreview();
+        const source = getExportCanvas();
+        if (!source) return;
+        const paper = selectedPaper(source, true);
+        printSheet = makePaperCanvas(source, paper, STAMP_PRINT_DPI, true);
+        printSheet.id = 'printSheet';
+        printSheet.style.width = paper.width + 'mm';
+        printSheet.style.height = paper.height + 'mm';
+        printStyle.textContent = '@page { size: ' + paper.width + 'mm ' + paper.height + 'mm; margin: 0; }';
+        document.head.append(printStyle);
+        document.body.append(printSheet);
+        document.body.classList.add('printing-face-line');
+    });
+    window.addEventListener('afterprint', clearPrintSheet);
 }

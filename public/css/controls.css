@@ -48,6 +48,7 @@
     -ms-overflow-style: none;
     gap: 8px;
     flex: 1;
+    min-width: 0;
     cursor: grab;
     user-select: none;
 }
@@ -61,7 +62,7 @@
     width: 100%;
     scroll-snap-align: start;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
 }
 
@@ -86,7 +87,8 @@
     text-overflow: ellipsis;
 }
 
-.part-chip.active {
+.part-chip.active,
+.control-chip-card.active {
     background: #eff6ff;
     border-color: #2563eb;
     color: #2563eb;
@@ -98,6 +100,32 @@
     height: 13px;
     cursor: pointer;
     flex-shrink: 0;
+}
+
+.part-mask-toggle {
+    flex-shrink: 0;
+    align-self: stretch;
+    white-space: nowrap;
+    padding: 0 9px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.part-mask-toggle:hover:not(:disabled),
+.part-mask-toggle[aria-pressed="true"] {
+    background: #eff6ff;
+    border-color: #2563eb;
+    color: #2563eb;
+}
+
+.part-mask-toggle:disabled {
+    opacity: 0.35;
+    cursor: default;
 }
 
 .ctrl-wrap {
@@ -113,6 +141,7 @@
     -ms-overflow-style: none;
     gap: 8px;
     flex: 1;
+    min-width: 0;
     cursor: grab;
     user-select: none;
 }
@@ -121,10 +150,14 @@
     display: none;
 }
 
-.control-chip-card {
-    flex: 0 0 calc((100% - 16px) / 3);
-    min-width: calc((100% - 16px) / 3);
+.controls-slider > .control-chip-card {
+    flex: 0 0 100%;
+    min-width: 0;
     scroll-snap-align: start;
+    scroll-snap-stop: always;
+}
+
+.control-chip-card {
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-radius: 8px;
@@ -136,11 +169,6 @@
 }
 
 @media (max-width: 640px) {
-    .control-chip-card {
-        flex: 0 0 calc((100% - 8px) / 2);
-        min-width: calc((100% - 8px) / 2);
-    }
-
     .nav-tri-btn {
         width: 24px;
         height: 34px;
@@ -181,6 +209,30 @@
     font-size: 0.76rem;
     font-weight: 700;
     color: #334155;
+}
+
+.control-chip-card.active .control-header {
+    color: inherit;
+}
+
+.control-chip-card[data-control-key] .control-header {
+    gap: 4px;
+}
+
+.control-label {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.control-chip-card[data-control-key] .val {
+    white-space: nowrap;
 }
 
 .val {
@@ -235,38 +287,60 @@ input[type="range"] {
 }
 
 .svg-section {
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    border-radius: 8px;
-    padding: 8px 10px;
-    margin-top: 8px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-}
-
-.svg-top-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
     gap: 8px;
 }
 
 .svg-slider-box {
     flex: 1 1 220px;
     background: #ffffff;
-    border: 1px solid #cbd5e1;
     border-radius: 7px;
     padding: 6px 10px;
 }
 
 .svg-color-box {
-    flex: 1 1 260px;
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 6px;
+    flex-wrap: wrap;
+}
+
+#inkColorPalette {
+    margin-top: 8px;
+}
+
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .ink-tools {
+    display: contents;
+}
+
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls
+    :is(#inkColorPalette, #eraserSection, #svgThreshBox, .adjustment-tools, #svgSection, .bottom-bar) {
+    margin: 0;
+    padding: 12px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.container:is([data-tab="engrave"], [data-tab="stamp"]) #inkColorPalette {
+    justify-content: flex-start;
+}
+
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .eraser-box {
+    padding: 0;
     flex-wrap: wrap;
 }
 
@@ -280,6 +354,47 @@ input[type="range"] {
 }
 
 .swatch-btn.active {
+    border-color: #2563eb;
+    transform: scale(1.15);
+    box-shadow: 0 0 0 2px #bfdbfe;
+}
+
+.coloring-palette,
+.coloring-swatches {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.coloring-palette {
+    margin-bottom: 8px;
+}
+
+.coloring-palette > span {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.coloring-palette > #coloringColorHex {
+    color: #475569;
+}
+
+.coloring-swatches {
+    gap: 6px;
+}
+
+.coloring-swatch {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 2px solid #cbd5e1;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.coloring-swatch[aria-pressed="true"] {
     border-color: #2563eb;
     transform: scale(1.15);
     box-shadow: 0 0 0 2px #bfdbfe;
@@ -323,7 +438,7 @@ input[type="color"] {
     flex-direction: column;
     gap: 6px;
     padding-top: 6px;
-    border-top: 1px dashed #bfdbfe;
+    border-top: 1px dashed var(--border);
     width: 100%;
 }
 
@@ -358,6 +473,33 @@ input[type="color"] {
     font-size: 0.8rem;
     font-weight: 700;
     color: #1e293b;
+}
+
+.stamp-border-main {
+    flex-wrap: wrap;
+}
+
+.stamp-border-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.stamp-layer-check {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 3px;
+    color: #334155;
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.stamp-layer-check input {
+    margin: 0;
 }
 
 .stamp-sub-slider {
@@ -436,18 +578,14 @@ input[type="color"] {
     color: #1e293b;
 }
 
-.eraser-section {
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    border-radius: 8px;
-    padding: 8px 10px;
+.eraser-section,
+#svgThreshBox {
     margin-top: 8px;
 }
 
 .eraser-box {
     width: 100%;
     background: #ffffff;
-    border: 1px solid #cbd5e1;
     border-radius: 7px;
     padding: 7px 10px;
     display: flex;

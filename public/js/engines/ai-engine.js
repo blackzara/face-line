@@ -1,6 +1,7 @@
 import { state, initSketchConfigs, initPhotoConfigs, invalidateImageCaches } from '../core/state.js';
 import { els } from '../core/dom.js';
-import { ALL_PARTS, SVG_PART_DEFAULTS, LM_POLYGONS } from '../config/parts-config.js';
+import { ALL_PARTS, SVG_PART_DEFAULTS, LM_POLYGONS, getMarionettePolygons } from '../config/parts-config.js';
+import { getCachedPartMask, getCachedPolyGroupMask } from './mask-engine.js';
 
 export async function initAI() {
     try {
@@ -78,10 +79,15 @@ export function runAiDetection() {
 }
 
 function getRegionStats(gray, data, w, h, lm, indices) {
-    let minX = w, maxX = 0, minY = h, maxY = 0;
-    indices.forEach((idx) => {
-        const pt = lm.at(idx);
-        const px = Math.round(pt.x * w), py = Math.round(pt.y * h);
+    const points = indices.map((idx) => ({ x: lm[idx].x * w, y: lm[idx].y * h }));
+    return getPixelRegionStats(gray, data, w, h, points);
+}
+
+function getPixelRegionStats(gray, data, w, h, points, mask) {
+    let minX = points ? w : 0, maxX = points ? 0 : w - 1;
+    let minY = points ? h : 0, maxY = points ? 0 : h - 1;
+    points?.forEach((pt) => {
+        const px = Math.round(pt.x), py = Math.round(pt.y);
         if (px < minX) minX = px;
         if (px > maxX) maxX = px;
         if (py < minY) minY = py;
@@ -94,6 +100,7 @@ function getRegionStats(gray, data, w, h, lm, indices) {
     for (let yy = minY; yy <= maxY; yy++) {
         for (let xx = minX; xx <= maxX; xx++) {
             const i = yy * w + xx;
+            if (mask && mask[i] < 128) continue;
             const v = gray[i];
             if (v < minV) minV = v;
             if (v > maxV) maxV = v;
@@ -209,13 +216,14 @@ export function applyRecommendedPhotoSettings() {
     if (state.detectedFaces && state.detectedFaces.length > 0) {
         const lm = state.detectedFaces.at(0);
         const cheekStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.cheeksL.concat(LM_POLYGONS.cheeksR));
-        const foreheadStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.foreheadWrinkle);
+        const foreheadStats = getPixelRegionStats(gray, data, w, h, null, getCachedPartMask('forehead', w, h));
         const glabellaStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.glabella);
         const eyeWrinkleStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.crowFeetL.concat(LM_POLYGONS.crowFeetR));
         const underEyeStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.underEyeL.concat(LM_POLYGONS.underEyeR));
         const nasolabialStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.nasolabialL.concat(LM_POLYGONS.nasolabialR));
-        const marionetteStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.marionetteL.concat(LM_POLYGONS.marionetteR));
-        const chinStats = getRegionStats(gray, data, w, h, lm, LM_POLYGONS.chin);
+        const marionetteMask = getCachedPolyGroupMask('marionette', getMarionettePolygons, w, h, Math.max(3, Math.round(w * 0.007)));
+        const marionetteStats = getPixelRegionStats(gray, data, w, h, getMarionettePolygons(lm, w, h).flat(), marionetteMask);
+        const chinStats = getPixelRegionStats(gray, data, w, h, null, getCachedPartMask('chinJawline', w, h, 'photo'));
 
         // 실제 피부 질감(texture)에 비례한 스무딩 & 톤업 (깨끗한 피부는 최소 보정)
         const skinTex = cheekStats ? cheekStats.texture : 8;
@@ -253,7 +261,7 @@ export function applyRecommendedPhotoSettings() {
         state.photoPartConfigs.mouth.smile = 10;
 
         if (chinStats && chinStats.contrast < 85) {
-            state.photoPartConfigs.chin.contrast = 112;
+            state.photoPartConfigs.chin.shade = -15;
         }
         state.photoPartConfigs.neck.smooth = Math.max(10, smoothAmt - 5);
         state.photoPartConfigs.neck.neckWrinkle = 20;
@@ -334,7 +342,7 @@ export function analyzeAndOptimizeConfigs() {
             opt.eyes.skin = 0.0;
             const eyeNorm = clamp((eyeStats.avg - 65) / 85, 0, 1);
             const darkGuard = (eyeStats.min < 40 || isNarrowEye) ? 0.25 : 0;
-            opt.eyes.shade = round1(clamp(0.50 + eyeNorm * 0.25 - darkGuard * 0.5, 0.5, 0.95));
+            opt.eyes.shade = round1(0.5 - clamp(0.50 + eyeNorm * 0.25 - darkGuard * 0.5, 0.5, 0.95));
             opt.eyes.contrast = round1(clamp(1.00 + eyeNorm * 0.45 - darkGuard, 0.85, 1.8));
             opt.eyes.edge = round1(clamp(isNarrowEye ? 2.5 : (2.00 + eyeNorm * 0.70), 1.6, 3.0));
 
@@ -359,7 +367,7 @@ export function analyzeAndOptimizeConfigs() {
         const noseStats = getRegionStats(gray, null, w, h, lm, LM_POLYGONS.nose);
         if (noseStats) {
             const noseNorm = clamp((noseStats.avg - 80) / 90, 0, 1);
-            opt.nose.shade = round1(clamp(0.60 + noseNorm * 0.30, 0.5, 1.2));
+            opt.nose.shade = round1(0.5 - clamp(0.60 + noseNorm * 0.30, 0.5, 1.2));
             opt.nose.contrast = round1(clamp(1.05 + noseNorm * 0.35, 0.9, 1.8));
             opt.nose.edge = round1(clamp(1.40 + noseNorm * 0.45, 1.0, 2.4));
         }
@@ -369,19 +377,19 @@ export function analyzeAndOptimizeConfigs() {
         if (mouthStats) {
             const mouthNorm = clamp((mouthStats.avg - 75) / 85, 0, 1);
             const openGuard = mouthStats.min < 45 ? 0.1 : 0;
-            opt.mouth.shade = round1(clamp(0.55 + mouthNorm * 0.35 - openGuard, 0.5, 1.2));
+            opt.mouth.shade = round1(0.5 - clamp(0.55 + mouthNorm * 0.35 - openGuard, 0.5, 1.2));
             opt.mouth.contrast = round1(clamp(1.05 + mouthNorm * 0.40 - openGuard, 0.9, 1.9));
             opt.mouth.edge = round1(clamp(1.60 + mouthNorm * 0.45, 1.2, 2.5));
         }
 
         // 4. 턱선 외곽 윤곽 (전체 임계값은 건드리지 않고 턱 부위 마스크만 핀셋 강화)
-        const chinStats = getRegionStats(gray, null, w, h, lm, LM_POLYGONS.chin);
+        const chinStats = getPixelRegionStats(gray, null, w, h, null, getCachedPartMask('chinJawline', w, h, 'sketch'));
         if (chinStats) {
             const lowEdgeNorm = clamp((105 - chinStats.contrast) / 65, 0, 1);
             opt.chin.blur = 4;
             opt.chin.edge = round1(clamp(2.20 + lowEdgeNorm * 0.80, 2.1, 3.0));
             opt.chin.contrast = round1(clamp(1.50 + lowEdgeNorm * 0.35, 1.45, 1.85));
-            opt.chin.shade = 1.05;
+            opt.chin.shade = -0.55;
         }
 
         // 5. 귀 윤곽 (머리카락에 가려지지 않고 드러난 경우에만 선명화)
@@ -418,7 +426,7 @@ export function analyzeAndOptimizeConfigs() {
         }
         if (hairCnt > 20) {
             const hairNorm = clamp(((hairSum / hairCnt) - 35) / 115, 0, 1);
-            opt.hair.shade = round1(clamp(0.55 + hairNorm * 0.65, 0.5, 1.4));
+            opt.hair.shade = round1(0.5 - clamp(0.55 + hairNorm * 0.65, 0.5, 1.4));
             opt.hair.contrast = round1(clamp(1.00 + hairNorm * 0.75, 0.9, 2.0));
             opt.hair.edge = round1(clamp(2.10 + hairNorm * 0.40, 1.8, 2.8));
         }
@@ -428,7 +436,7 @@ export function analyzeAndOptimizeConfigs() {
     const lumaNorm = clamp((avgLuma - 80) / 110, 0, 1);
     state.aiRecommendedThresh = Math.round(clamp(162 + lumaNorm * 35, 150, 205) / 5) * 5;
     opt.all.contrast = round1(clamp(1.15 + lumaNorm * 0.35, 1.0, 1.8));
-    opt.all.shade = round1(clamp(0.80 + lumaNorm * 0.25, 0.7, 1.3));
+    opt.all.shade = round1(0.5 - clamp(0.80 + lumaNorm * 0.25, 0.7, 1.3));
 
     state.aiRecommendedConfigs = opt;
     initSketchConfigs(true);
