@@ -59,8 +59,9 @@ export function getColoringBrushDiameter(tool, size, pressure) {
 
 export function startColoringBrush(canvas, tool, hex, size, opacity) {
     const preset = brushes[tool];
+    if (!preset || opacity <= 0) return null;
     const history = beginColoringStroke(canvas);
-    if (!preset || !history) return null;
+    if (!history) return null;
     const color = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
     const radius = baseRadius(size, preset);
     return { history, tool, preset, color, radius, opacity: opacity / 100, previous: null, nextDab: 0 };
@@ -89,8 +90,7 @@ function sampleDabs(stroke, point) {
     return dabs;
 }
 
-export function drawColoringBrush(canvas, stroke, point) {
-    const { width, height } = canvas;
+function makeBrushPatch(stroke, point, width, height) {
     const shapeExtent = stroke.tool === 'marker' ? Math.SQRT2 : 1;
     const padding = Math.ceil(stroke.radius * shapeExtent) + 1;
     const clamped = {
@@ -123,5 +123,51 @@ export function drawColoringBrush(canvas, stroke, point) {
             }
         }
     }
-    paintColoringPatch(canvas, stroke.history, { x, y, width: patchWidth, height: patchHeight, alpha }, stroke.color);
+    return { x, y, width: patchWidth, height: patchHeight, alpha };
+}
+
+export function drawColoringBrush(canvas, stroke, point) {
+    const patch = makeBrushPatch(stroke, point, canvas.width, canvas.height);
+    if (patch) paintColoringPatch(canvas, stroke.history, patch, stroke.color);
+}
+
+export function drawColoringToolSample(canvas, tool) {
+    const { width, height } = canvas;
+    const ctx = canvas.getContext('2d');
+    const color = [51, 65, 85];
+    if (tool === 'fill' || tool === 'eraser') {
+        ctx.fillStyle = `rgb(${color.join(', ')})`;
+        ctx.fillRect(10, 6, width - 20, height - 12);
+        if (tool === 'eraser') {
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.lineWidth = 12;
+            ctx.beginPath();
+            ctx.moveTo(width / 2 + 7, 2);
+            ctx.lineTo(width / 2 - 7, height - 2);
+            ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+        }
+        return;
+    }
+    const preset = brushes[tool];
+    if (!preset) return;
+    const stroke = { tool, preset, radius: baseRadius(11, preset), opacity: 0.85, previous: null, nextDab: 0 };
+    const image = ctx.createImageData(width, height);
+    for (let i = 0; i <= 24; i++) {
+        const t = i / 24;
+        const point = { x: 9 + t * (width - 18), y: height / 2 + 3 * Math.sin(t * 2 * Math.PI),
+            pressure: 0.45 + 0.55 * Math.sin(t * Math.PI) };
+        const patch = makeBrushPatch(stroke, point, width, height);
+        if (!patch) continue;
+        for (let row = 0; row < patch.height; row++) {
+            for (let col = 0; col < patch.width; col++) {
+                const alpha = patch.alpha[row * patch.width + col] / 255;
+                if (!alpha) continue;
+                const offset = ((patch.y + row) * width + patch.x + col) * 4;
+                image.data.set(color, offset);
+                image.data[offset + 3] += (255 - image.data[offset + 3]) * alpha;
+            }
+        }
+    }
+    ctx.putImageData(image, 0, 0);
 }

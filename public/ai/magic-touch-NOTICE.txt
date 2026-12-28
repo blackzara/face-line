@@ -1,0 +1,5 @@
+MagicTouch Float32 model by Google.
+Licensed under the Apache License, Version 2.0. See magic-touch-LICENSE.txt.
+
+Model card: https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MagicTouch.pdf
+Unmodified model: https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite

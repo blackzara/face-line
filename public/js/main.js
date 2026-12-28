@@ -13,6 +13,7 @@ import { renderStampLayerRows, initStampUIEvents } from './ui/stamp-ui.js';
 import { initExportEvents, syncExportButtons } from './exporter.js';
 import { getVisibleAccessoryMask, hasFaceAccessoryCandidate } from './engines/face-accessory.js';
 import { initRegionEditor } from './ui/region-editor.js';
+import { prepareIllustrationBackground } from './engines/illustration-background.js';
 import { initPartMaskPreview } from './ui/part-mask-preview.js';
 import { resetControlMaskSizes } from './engines/control-mask-size.js';
 import { renderColoringPage } from './engines/coloring-page.js';
@@ -218,6 +219,7 @@ function goToSlide(idx) {
         pendingTabFrame = null;
     }
     const previousSlide = state.currentSlide;
+    const previousTab = state.currentTab;
     state.currentSlide = clampedIdx;
     state.currentTab = tabCfg.id;
     if (tabCfg.id !== 'photo') pauseSketchPreparation();
@@ -228,7 +230,10 @@ function goToSlide(idx) {
     els.appContainer.dataset.showParts = String(tabCfg.showAdjustList);
     const hideEraser = !tabCfg.showEraser || ((tabCfg.id === 'stamp' || tabCfg.id === 'coloring') && !state.sourceCanvasSafe);
     els.appContainer.dataset.showEraser = String(!hideEraser);
-    if (hideEraser && state.eraserMode) setEraserMode(false);
+    if (tabCfg.id === 'coloring') {
+        const enableEraser = !hideEraser && state.coloringTool === 'eraser';
+        if (state.eraserMode !== enableEraser) setEraserMode(enableEraser);
+    } else if (state.eraserMode && (hideEraser || previousTab === 'coloring')) setEraserMode(false);
 
     els.sliderTrack.style.transition = Math.abs(previousSlide - clampedIdx) > 1 ? 'none' : '';
     els.sliderTrack.style.transform = `translateX(-${clampedIdx * 100}%)`;
@@ -415,14 +420,25 @@ els.input.addEventListener('change', (e) => {
 
 function refreshBackgroundRemoval() {
     els.bgRemoveLabel.classList.toggle('active', els.bgRemoveChk.checked);
-    if (state.sourceCanvasSafe) scheduleProcessImage(processCallbacks);
+    const photo = state.sourceCanvasSafe;
+    if (!photo) return;
+    const pending = els.bgRemoveChk.checked && prepareIllustrationBackground();
+    if (!pending) {
+        scheduleProcessImage(processCallbacks);
+        return;
+    }
+    els.bgRemoveLabel.setAttribute('aria-busy', 'true');
+    pending.then(() => {
+        els.bgRemoveLabel.removeAttribute('aria-busy');
+        if (photo === state.sourceCanvasSafe && els.bgRemoveChk.checked) scheduleProcessImage(processCallbacks);
+    });
 }
 
 els.bgRemoveChk.addEventListener('change', refreshBackgroundRemoval);
 
 document.querySelectorAll('.slide-tab, .dot').forEach((btn) => {
     btn.addEventListener('click', () => {
-        if (state.eraserMode) return;
+        if (state.eraserMode && !isColoringPreview()) return;
         resetCanvasZoom();
         goToSlide(Number(btn.dataset.idx));
     });
@@ -456,10 +472,11 @@ els.svgColorPicker.addEventListener('input', (e) => setInkColor(e.target.value))
 function setEraserMode(enabled) {
     state.eraserMode = enabled;
     els.eraserToggleBtn.classList.toggle('active', enabled);
+    els.eraserToggleBtn.setAttribute('aria-pressed', String(enabled));
     els.sliderViewport.style.cursor = enabled ? 'none' : '';
     els.appContainer.dataset.eraserActive = String(enabled);
     document.querySelectorAll('.slide-tab, .dot').forEach((tabButton) => {
-        tabButton.disabled = enabled;
+        tabButton.disabled = enabled && !isColoringPreview();
     });
     if (!enabled) {
         endErase();
@@ -612,8 +629,9 @@ regionEditor.sync();
 initViewportEvents({ onGoToSlide: goToSlide, onRenderStampRows: renderStampLayerRows });
 initStampUIEvents();
 initExportEvents();
-initColoringPalette(() => {
-    if (state.eraserMode) setEraserMode(false);
+initColoringPalette((tool) => {
+    const enableEraser = tool === 'eraser' && Boolean(state.sourceCanvasSafe);
+    if (state.eraserMode !== enableEraser) setEraserMode(enableEraser);
 });
 goToSlide(state.currentSlide);
 initAI();

@@ -42,9 +42,11 @@ export const els = {
     eraserUndoBtn:    document.getElementById('eraserUndoBtn'),
     aiOptimize:       document.getElementById('aiOptimizeBtn'),
     reset:            document.getElementById('resetBtn'),
-    savePng:          document.getElementById('savePng'),
+    saveResult:       document.getElementById('saveResult'),
+    printResult:      document.getElementById('printResult'),
+    printSettingsDialog: document.getElementById('printSettingsDialog'),
     pngSaveDialog:    document.getElementById('pngSaveDialog'),
-    saveEngraveSvg:   document.getElementById('saveEngraveSvg')
+    stampSaveDialog:  document.getElementById('stampSaveDialog')
 };
 
 /**

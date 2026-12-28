@@ -39,10 +39,6 @@
     user-select: none;
 }
 
-.file-upload-btn:hover:not(.disabled) {
-    background: #f1f5f9;
-}
-
 .file-upload-btn.disabled {
     background: #f1f5f9;
     color: #64748b;
@@ -88,12 +84,6 @@
     white-space: nowrap;
 }
 
-.slide-tab.active {
-    background: #ffffff;
-    color: var(--accent);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
 .preview-mode-buttons {
     position: absolute;
     top: 8px;
@@ -132,15 +122,6 @@
     cursor: default;
 }
 
-.preview-mode-buttons button[aria-pressed="true"],
-:is(.region-editor-tools, .region-editor-header) > button[aria-pressed="true"],
-.preview-mode-buttons .bg-remove-chip.active,
-.preview-mode-buttons .bg-remove-chip:has(.region-trigger[aria-expanded="true"]) {
-    background: #eff6ff;
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
 .preview-mode-buttons button:disabled,
 :is(.region-editor-tools, .region-editor-header) > button:disabled,
 .preview-mode-buttons .bg-remove-chip:has(.region-trigger:disabled) {
@@ -171,11 +152,48 @@
 .coloring-brush-guide {
     position: absolute;
     z-index: 1;
+    pointer-events: none;
+}
+
+.coloring-brush-guide::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto auto 0;
+    box-sizing: border-box;
+    width: var(--brush-guide-diameter);
+    height: var(--brush-guide-diameter);
     border: 1px solid #fff;
     border-radius: 50%;
     box-shadow: 0 0 0 1px #0f172a;
-    pointer-events: none;
     transform: translate(-50%, -50%);
+}
+
+.coloring-brush-guide[data-fill]::before {
+    content: none;
+}
+
+.coloring-pointer-icon {
+    position: absolute;
+    top: 0;
+    left: 0;
+    color: #0f172a;
+}
+
+.coloring-pointer-icon svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.coloring-eraser-pointer {
+    z-index: 1;
+    pointer-events: none;
+    transform: translate(-16.67%, -70.83%);
 }
 
 .slider-viewport:has(> .coloring-brush-guide:not([hidden])) {
@@ -321,10 +339,6 @@ canvas {
     text-align: center;
     flex-shrink: 0;
     transition: all 0.15s;
-}
-
-.unit-toggle-btn:hover {
-    background: #dbeafe;
 }
 
 .dim-box {
@@ -477,11 +491,15 @@ canvas {
 }
 
 .region-editor-header {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     gap: 6px;
     margin-bottom: 6px;
+}
+
+.region-editor-header > button {
+    justify-self: end;
 }
 
 .region-editor h2 {
@@ -493,6 +511,11 @@ canvas {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
+}
+
+.region-editor-status {
+    margin: 0 0 6px;
+    font-size: .8rem;
 }
 
 .region-editor-tools > .control-chip-card {
@@ -530,24 +553,37 @@ canvas {
     cursor: none;
 }
 
-.region-brush-preview {
+#regionEditorOverlay.region-subject-picking {
+    cursor: crosshair;
+}
+
+.region-mask-anchor {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.region-mask-view {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
     overflow: hidden;
     pointer-events: none;
+    mask-image: var(--region-brush-cutout, none);
+}
+
+.region-mask-view > #regionEditorOverlay {
+    inset: auto;
+    margin: 0;
 }
 
 .region-brush-outline {
     position: absolute;
-    border: 1px solid rgba(37, 84, 245, 0.85);
+    z-index: 1;
+    pointer-events: none;
+    border: 1px solid #0f172a;
     border-radius: 50%;
-    background: rgba(37, 84, 245, 0.12);
-    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.72);
+    box-shadow: 0 0 0 0.5px #fff, inset 0 0 0 0.5px #fff;
     transform: translate(-50%, -50%);
-}
-
-.region-brush-outline.removing {
-    border-color: rgba(220, 38, 38, 0.85);
-    background: rgba(220, 38, 38, 0.1);
-    border-style: dashed;
 }
 
 canvas.canvas-vector-active {

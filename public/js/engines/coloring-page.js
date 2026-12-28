@@ -1,6 +1,7 @@
 import { buildColoringBase } from './coloring-outline.js';
 
 const coloringOutlines = new WeakMap();
+const MAX_COLORING_HISTORY = 30;
 
 function remapLayer(pixels, previous, width, height, angle, ctx) {
     if (previous.width === width && previous.height === height && previous.angle === angle) return pixels;
@@ -21,7 +22,7 @@ function remapLayer(pixels, previous, width, height, angle, ctx) {
 
 function composeColoringPixel(data, offset, drawing, i) {
     const pixel = i * 4;
-    const shade = drawing.erasures?.[pixel + 3] ? 0 : drawing.shade[i];
+    const shade = drawing.shade[i];
     const paint = drawing.paint;
     const paintAlpha = paint?.[pixel + 3] ?? 0;
     const visiblePaint = paintAlpha * (1 - shade / 255);
@@ -36,7 +37,7 @@ function composeColoringPixel(data, offset, drawing, i) {
 function redrawColoring(target, drawing) {
     const ctx = target.getContext('2d');
     const image = ctx.createImageData(target.width, target.height);
-    if (drawing.paint || drawing.erasures) {
+    if (drawing.paint) {
         for (let i = 0; i < drawing.outline.length; i++) composeColoringPixel(image.data, i * 4, drawing, i);
     } else {
         for (let i = 0; i < drawing.shade.length; i++) image.data[i * 4 + 3] = drawing.shade[i];
@@ -50,7 +51,7 @@ export function renderColoringPage({ gray, width, height }, target, photo, { ang
     const last = coloringOutlines.get(target);
     const previous = last?.photo === photo ? last : null;
     if (previous && previous.width === width && previous.height === height && previous.angle === angle &&
-        outline.every((value, index) => value === previous.baseOutline[index])) {
+        outline.every((value, index) => value === previous.outline[index])) {
         if (!shade.every((value, index) => value === previous.shade[index])) {
             previous.shade = shade;
             redrawColoring(target, previous);
@@ -63,15 +64,11 @@ export function renderColoringPage({ gray, width, height }, target, photo, { ang
     target.height = height;
     const ctx = target.getContext('2d');
     const brush = previous?.brush && remapLayer(previous.brush, previous, width, height, angle, ctx);
-    const erasures = previous?.erasures && remapLayer(previous.erasures, previous, width, height, angle, ctx);
-    const visibleOutline = outline.slice();
-    for (let i = 0; i < outline.length; i++) {
-        if (erasures?.[i * 4 + 3] >= 128) visibleOutline[i] = 0;
-    }
     const drawing = {
-        photo, width, height, angle, baseOutline: outline, outline: visibleOutline, shade, brush, erasures,
+        photo, width, height, angle, outline, shade, brush,
         paint: brush?.slice(),
-        filled: null, fillCount: 0, strokeHistory: []
+        filled: null, fillCount: 0, undoHistory: [], redoHistory: [],
+        edited: Boolean(brush?.some(Boolean))
     };
     coloringOutlines.set(target, drawing);
     redrawColoring(target, drawing);
@@ -85,12 +82,14 @@ export function beginColoringStroke(target) {
 
 function rememberPixel(stroke, i, paint, brush) {
     if (stroke.changes.has(i)) return;
-    const { drawing } = stroke;
-    stroke.changes.set(i, {
-        paint: paint?.[i] ?? 0, outline: drawing.outline[i], brush: brush?.[i] ?? 0,
-        erased: drawing.erasures?.[i * 4 + 3] ?? 0,
+    stroke.changes.set(i, coloringPixelState(stroke.drawing, i, paint, brush));
+}
+
+function coloringPixelState(drawing, i, paint, brush) {
+    return {
+        paint: paint?.[i] ?? 0, brush: brush?.[i] ?? 0,
         filled: drawing.filled?.[i] ?? 0
-    });
+    };
 }
 
 function blendBrush(data, offset, color, opacity) {
@@ -103,13 +102,21 @@ function blendBrush(data, offset, color, opacity) {
 }
 
 function commitColoringPatch(target, ctx, image, x, y, stroke, newStroke) {
-    if (newStroke) {
-        const { strokeHistory } = stroke.drawing;
-        if (strokeHistory.length >= 15) strokeHistory.shift();
-        strokeHistory.push(stroke.changes);
-    }
+    if (newStroke) recordColoringEdit(stroke.drawing, stroke.changes);
     ctx.putImageData(image, x, y);
     target.dispatchEvent(new Event('faceline:coloring-redrawn'));
+}
+
+function pushColoringHistory(history, entry) {
+    if (history.length >= MAX_COLORING_HISTORY) history.shift();
+    history.push(entry);
+}
+
+function recordColoringEdit(drawing, changes) {
+    const { undoHistory, redoHistory } = drawing;
+    pushColoringHistory(undoHistory, { changes, edited: drawing.edited });
+    drawing.edited = true;
+    redoHistory.length = 0;
 }
 
 export function paintColoringPatch(target, stroke, { x, y, width, height, alpha }, color) {
@@ -143,7 +150,7 @@ export function paintColoringPatch(target, stroke, { x, y, width, height, alpha 
 
 export function eraseColoringStroke(target, stroke, from, to, radius) {
     const drawing = coloringOutlines.get(target);
-    if (!stroke || drawing !== stroke.drawing) return;
+    if (!stroke || drawing !== stroke.drawing || !drawing.paint) return;
     const { width, height } = target;
     const x0 = Math.max(0, Math.floor(Math.min(from.x, to.x) - radius));
     const y0 = Math.max(0, Math.floor(Math.min(from.y, to.y) - radius));
@@ -153,11 +160,8 @@ export function eraseColoringStroke(target, stroke, from, to, radius) {
 
     const ctx = target.getContext('2d');
     const image = ctx.getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-    const colors = new Uint32Array(image.data.buffer);
-    const { outline } = drawing;
     const brush = drawing.brush && new Uint32Array(drawing.brush.buffer);
-    const paint = drawing.paint && new Uint32Array(drawing.paint.buffer);
-    const erasures = drawing.erasures ??= new Uint8ClampedArray(width * height * 4);
+    const paint = new Uint32Array(drawing.paint.buffer);
     const { changes } = stroke;
     const newStroke = changes.size === 0;
     const dx = to.x - from.x, dy = to.y - from.y;
@@ -168,19 +172,17 @@ export function eraseColoringStroke(target, stroke, from, to, radius) {
         for (let x = x0; x <= x1; x++) {
             const i = y * width + x;
             const pixel = (y - y0) * image.width + x - x0;
-            if (!image.data[pixel * 4 + 3] && !outline[i]) continue;
+            if (!paint[i]) continue;
             const along = Math.max(0, Math.min(1, ((x - from.x) * dx + (y - from.y) * dy) / lengthSq));
             if ((x - from.x - dx * along) ** 2 + (y - from.y - dy * along) ** 2 > radiusSq) continue;
             rememberPixel(stroke, i, paint, brush);
-            colors[pixel] = 0;
-            if (outline[i] || drawing.shade[i]) erasures[i * 4 + 3] = 255;
-            outline[i] = 0;
             if (brush) brush[i] = 0;
-            if (paint) paint[i] = 0;
+            paint[i] = 0;
             if (drawing.filled?.[i]) {
                 drawing.filled[i] = 0;
                 drawing.fillCount--;
             }
+            composeColoringPixel(image.data, pixel * 4, drawing, i);
             changed = true;
         }
     }
@@ -188,23 +190,70 @@ export function eraseColoringStroke(target, stroke, from, to, radius) {
 }
 
 export function undoColoringStroke(target) {
+    stepColoringHistory(target, 'undoHistory', 'redoHistory');
+}
+
+export function redoColoringStroke(target) {
+    stepColoringHistory(target, 'redoHistory', 'undoHistory');
+}
+
+export function resetColoringEdits(target) {
     const drawing = coloringOutlines.get(target);
-    const changes = drawing?.strokeHistory.pop();
-    if (!changes) return;
+    if (!drawing) return;
+    Object.assign(drawing, { brush: null, paint: null, filled: null, fillCount: 0, edited: false });
+    drawing.undoHistory.length = 0;
+    drawing.redoHistory.length = 0;
+    redrawColoring(target, drawing);
+}
+
+export function getColoringHistoryAvailability(target) {
+    const drawing = coloringOutlines.get(target);
+    const undo = Boolean(drawing?.undoHistory.length);
+    const redo = Boolean(drawing?.redoHistory.length);
+    return { reset: Boolean(drawing?.edited) || undo || redo, undo, redo };
+}
+
+function stepColoringHistory(target, from, to) {
+    const drawing = coloringOutlines.get(target);
+    const entry = drawing?.[from].pop();
+    if (!entry) return;
+    const { changes, edited } = entry;
+    entry.edited = drawing.edited;
+    drawing.edited = edited;
+    pushColoringHistory(drawing[to], entry);
     const ctx = target.getContext('2d');
     const image = ctx.getImageData(0, 0, target.width, target.height);
     const brush = drawing.brush && new Uint32Array(drawing.brush.buffer);
     const paint = drawing.paint && new Uint32Array(drawing.paint.buffer);
-    for (const [i, previous] of changes) {
-        if (paint) paint[i] = previous.paint;
-        drawing.outline[i] = previous.outline;
-        if (brush) brush[i] = previous.brush;
-        if (drawing.erasures) drawing.erasures[i * 4 + 3] = previous.erased;
-        if (drawing.filled) {
-            drawing.fillCount += previous.filled - drawing.filled[i];
-            drawing.filled[i] = previous.filled;
+    if (changes instanceof Map) {
+        for (const [i, previous] of changes) {
+            changes.set(i, coloringPixelState(drawing, i, paint, brush));
+            if (paint) paint[i] = previous.paint;
+            if (brush) brush[i] = previous.brush;
+            if (drawing.filled) {
+                drawing.fillCount += previous.filled - drawing.filled[i];
+                drawing.filled[i] = previous.filled;
+            }
+            composeColoringPixel(image.data, i * 4, drawing, i);
         }
-        composeColoringPixel(image.data, i * 4, drawing, i);
+    } else {
+        const filled = drawing.filled;
+        for (let n = 0; n < changes.indices.length; n++) {
+            const i = changes.indices[n];
+            const oldPaint = paint[i];
+            paint[i] = changes.paint[n];
+            changes.paint[n] = oldPaint;
+            if (changes.brush) {
+                const oldBrush = brush[i];
+                brush[i] = changes.brush[n];
+                changes.brush[n] = oldBrush;
+            }
+            const oldFilled = filled[i];
+            filled[i] = changes.filled[n];
+            changes.filled[n] = oldFilled;
+            drawing.fillCount += filled[i] - oldFilled;
+            composeColoringPixel(image.data, i * 4, drawing, i);
+        }
     }
     ctx.putImageData(image, 0, 0);
     target.dispatchEvent(new Event('faceline:coloring-redrawn'));
@@ -232,6 +281,7 @@ export function fillColoringRegion(target, x, y, color) {
     const queue = new Int32Array(outline.length);
     const filled = drawing.filled ??= new Uint8Array(outline.length);
     const brush = drawing.brush && new Uint32Array(drawing.brush.buffer);
+    const paintPixels = new Uint32Array(paint.buffer);
     let end = 0;
     function enqueue(i) {
         if (outline[i] || visited[i]) return;
@@ -243,7 +293,22 @@ export function fillColoringRegion(target, x, y, color) {
     for (let head = 0; head < end; head++) {
         const i = queue[head];
         const column = i % width;
+        if (column > 0) enqueue(i - 1);
+        if (column < width - 1) enqueue(i + 1);
+        if (i >= width) enqueue(i - width);
+        if (i < outline.length - width) enqueue(i + width);
+    }
+
+    const change = {
+        indices: queue.slice(0, end), paint: new Uint32Array(end),
+        brush: brush && new Uint32Array(end), filled: new Uint8Array(end)
+    };
+    for (let n = 0; n < end; n++) {
+        const i = change.indices[n];
         const pixel = i * 4;
+        change.paint[n] = paintPixels[i];
+        if (brush) change.brush[n] = brush[i];
+        change.filled[n] = filled[i];
         paint[pixel] = red;
         paint[pixel + 1] = green;
         paint[pixel + 2] = blue;
@@ -254,17 +319,8 @@ export function fillColoringRegion(target, x, y, color) {
             filled[i] = 1;
             drawing.fillCount++;
         }
-        if (column > 0) enqueue(i - 1);
-        if (column < width - 1) enqueue(i + 1);
-        if (i >= width) enqueue(i - width);
-        if (i < outline.length - width) enqueue(i + width);
     }
-    for (const stroke of drawing.strokeHistory) {
-        for (const i of stroke.keys()) {
-            if (visited[i]) stroke.delete(i);
-        }
-    }
-    drawing.strokeHistory = drawing.strokeHistory.filter((stroke) => stroke.size);
+    recordColoringEdit(drawing, change);
     ctx.putImageData(image, 0, 0);
     target.dispatchEvent(new Event('faceline:coloring-redrawn'));
 }

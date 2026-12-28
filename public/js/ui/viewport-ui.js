@@ -18,7 +18,7 @@ function getStampZoomLayer() {
 }
 
 function isColoringBrushActive() {
-    return isColoringPreview() && !state.eraserMode && state.coloringTool !== 'fill';
+    return isColoringPreview() && !state.eraserMode && state.coloringTool !== 'fill' && state.coloringTool !== 'eraser';
 }
 
 export function pxToUnitStr(pxVal, unit) {

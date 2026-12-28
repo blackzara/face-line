@@ -46,7 +46,7 @@ export const state = {
 
     // 지우개 상태 및 단계별 실행 취소 스택
     eraserMode: false,
-    coloringTool: 'fill',
+    coloringTool: 'crayon',
     sketchEraserSize: 12,
     coloringEraserSize: 12,
     stampEraserSize: 12,

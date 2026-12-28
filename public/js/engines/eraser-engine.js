@@ -27,9 +27,16 @@ const eraserCanvases = {
 const eraserOverlays = Object.fromEntries(Object.entries(eraserCanvases).map(([tab, canvas]) => [
     tab, canvas ? createOverlayCanvas(canvas) : null
 ]));
+const coloringEraserPointer = document.createElement('span');
+coloringEraserPointer.className = 'coloring-pointer-icon coloring-eraser-pointer';
+coloringEraserPointer.setAttribute('aria-hidden', 'true');
+coloringEraserPointer.hidden = true;
+coloringEraserPointer.append(document.querySelector('#coloringTools [data-tool="eraser"] svg').cloneNode(true));
+els.sliderViewport.append(coloringEraserPointer);
 
 export function clearAllOverlays() {
     hideTouchLoupe();
+    coloringEraserPointer.hidden = true;
     Object.values(eraserOverlays).forEach((ov) => {
         if (ov && ov.width > 0) ov.getContext('2d').clearRect(0, 0, ov.width, ov.height);
     });
@@ -90,6 +97,13 @@ export function drawPaintEraserGuide(pt) {
     ctx.stroke();
     ctx.restore();
     if (pt.touch) showTouchLoupe(tCvs, pt, half * 2);
+    else if (state.currentTab === 'coloring' && pt.x >= 0 && pt.x < tCvs.width && pt.y >= 0 && pt.y < tCvs.height) {
+        const viewport = els.sliderViewport;
+        const bounds = viewport.getBoundingClientRect();
+        coloringEraserPointer.style.left = `${pt.clientX - bounds.left - viewport.clientLeft}px`;
+        coloringEraserPointer.style.top = `${pt.clientY - bounds.top - viewport.clientTop}px`;
+        coloringEraserPointer.hidden = false;
+    }
 }
 
 function getActiveCanvasCoords(clientX, clientY, touch) {

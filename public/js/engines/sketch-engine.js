@@ -1,9 +1,10 @@
 import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
 import { SUB_PARTS, LM_POLYGONS, EYE_LANDMARKS, getMarionettePolygons } from '../config/parts-config.js';
-import { boxBlurGray, getCachedPartMask, getCachedFgMask, getCachedPolyGroupMask, getMaskBounds, applyCanvasRotation } from './mask-engine.js';
+import { boxBlurGray, getCachedPartMask, getCachedPolyGroupMask, getMaskBounds, applyCanvasRotation } from './mask-engine.js';
 import { buildFilteredSourceCanvas, warpMouthCorners } from './photo-engine.js';
-import { getEditedForegroundMask, getEditedRegion } from './region-edits.js';
+import { getEditedRegion } from './region-edits.js';
+import { getForegroundMaskWithFallback, getIllustrationBackgroundRegion } from './illustration-background.js';
 import { getControlMaskSize, getControlMaskSettings } from './control-mask-size.js';
 import { getVisibleAccessoryMask } from './face-accessory.js';
 import { applySketchLineControls, buildEngraveInk } from './engrave-controls.js';
@@ -343,7 +344,7 @@ function refreshPhotoFrame() {
         state.showFaceAccessories, removeBackground
     ]);
     const inputs = [source, state.detectedFaces, state.segMaskRaw, getEditedRegion('accessory'),
-        removeBackground ? getEditedRegion('background') : null, settings];
+        removeBackground ? getEditedRegion('background') ?? getIllustrationBackgroundRegion() : null, settings];
     if (photoFrame && inputs.every((value, i) => value === photoFrame.inputs[i])) return photoFrame;
 
     const filtered = buildFilteredSourceCanvas();
@@ -356,8 +357,7 @@ function refreshPhotoFrame() {
     photoFrame = { source, inputs, width, height, removeBackground, ctx };
 
     if (removeBackground) {
-        const foreground = getEditedForegroundMask(width, height) ?? getCachedFgMask(width, height);
-        readSketchSource(photoFrame, foreground);
+        readSketchSource(photoFrame, getForegroundMaskWithFallback(width, height));
         ctx.putImageData(photoFrame.image, 0, 0);
     }
     els.origCanvas.dispatchEvent(new Event('faceline:photo-redrawn'));

@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { applyCanvasRotation } from './mask-engine.js';
+import { applyCanvasRotation, getCachedFgMask } from './mask-engine.js';
 
 const editsByPhoto = new WeakMap();
 
@@ -49,4 +49,8 @@ export function getEditedForegroundMask(width, height) {
     for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
     region.foreground = { key, alpha };
     return alpha;
+}
+
+export function getForegroundMask(width, height) {
+    return getEditedForegroundMask(width, height) ?? getCachedFgMask(width, height);
 }

@@ -1,8 +1,8 @@
 import { state, isColoringPreview } from './core/state.js';
 import { els } from './core/dom.js';
 import { createStampExportCanvas } from './engines/stamp-engine.js';
-import { createColoringVector, createPhotoVector } from './engines/photo-vector.js';
-import { syncPendingSketchIfNeeded, syncPendingEngravePreview } from './engines/sketch-engine.js';
+import { getForegroundMaskWithFallback, prepareIllustrationBackground } from './engines/illustration-background.js';
+import { processImage, syncPendingSketchIfNeeded, syncPendingEngravePreview } from './engines/sketch-engine.js';
 import { DEFAULT_PAPER_IMAGE_SCALE, encodePaperPng, fitImageOnPage, getPaperSize, makePaperCanvas } from './engines/paper-export.js';
 import { SIZE_UNITS, STAMP_PRINT_DPI } from './ui/viewport-ui.js';
 
@@ -91,6 +91,20 @@ function getExportCanvas() {
     return state.currentTab === 'engrave' ? els.engraveCanvas : els.sketchCanvas;
 }
 
+function createTransparentPhoto(source) {
+    const { width, height } = source;
+    const foreground = getForegroundMaskWithFallback(width, height);
+    const pixels = source.getContext('2d').getImageData(0, 0, width, height);
+    for (let i = 0, alpha = 3; i < foreground.length; i++, alpha += 4) {
+        pixels.data[alpha] = Math.round(pixels.data[alpha] * foreground[i] / 255);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').putImageData(pixels, 0, 0);
+    return canvas;
+}
+
 const PNG_NAMES = {
     photo: ['photo_retouched_white.png', 'photo_retouched.png'],
     sketch: ['pencil_sketch_white.png', 'pencil_sketch_transparent.png'],
@@ -98,43 +112,62 @@ const PNG_NAMES = {
     coloring: ['coloring_page.png', 'coloring_page_transparent.png']
 };
 
-const VECTOR_EXPORTS = {
-    photo: { create: createPhotoVector, filename: 'photo_retouched.svg' },
-    sketch: { create: createPhotoVector, filename: 'pencil_sketch.svg' },
-    coloring: { create: createColoringVector, filename: 'coloring_page.svg' }
-};
-
 export function syncExportButtons() {
-    els.savePng.disabled = !PNG_NAMES[state.currentTab];
+    if (state.currentTab === 'engrave') {
+        els.saveResult.removeAttribute('aria-haspopup');
+        els.saveResult.removeAttribute('aria-controls');
+    } else {
+        els.saveResult.setAttribute('aria-haspopup', 'dialog');
+        els.saveResult.setAttribute('aria-controls', state.currentTab === 'stamp' ? 'stampSaveDialog' : 'pngSaveDialog');
+    }
 }
 
 export function initExportEvents() {
     const paperSelect = document.getElementById('exportPaper');
     const orientation = document.getElementById('exportOrientation');
     const imageScale = document.getElementById('exportImageScale');
+    const printForm = els.printSettingsDialog.querySelector('form');
     const printStyle = document.createElement('style');
     let printSheet;
+    let paperSettings = { size: paperSelect.value, orientation: orientation.value, scalePercent: readImageScale() };
 
-    paperSelect.addEventListener('change', () => {
+    function syncPaperOptions() {
         orientation.disabled = imageScale.disabled = paperSelect.value === 'original';
-    });
+    }
+    paperSelect.addEventListener('change', syncPaperOptions);
     function readImageScale() {
         const value = imageScale.valueAsNumber;
         return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : DEFAULT_PAPER_IMAGE_SCALE;
     }
+    imageScale.addEventListener('input', () => {
+        if (imageScale.valueAsNumber > Number(imageScale.max)) imageScale.value = imageScale.max;
+    });
     imageScale.addEventListener('change', () => { imageScale.value = String(readImageScale()); });
 
     function selectedPaper(source, printFallback = false) {
-        const paper = getPaperSize(paperSelect.value, orientation.value, source) ??
+        const paper = getPaperSize(paperSettings.size, paperSettings.orientation, source) ??
             (printFallback ? getPaperSize('a4', 'auto', source) : null);
-        return paper && { ...paper, scalePercent: readImageScale() };
+        return paper && { ...paper, scalePercent: paperSettings.scalePercent };
     }
 
     async function exportPng(whiteBackground) {
-        const filenames = PNG_NAMES[state.currentTab];
+        const tab = state.currentTab;
+        const filenames = PNG_NAMES[tab];
         if (!filenames) return;
-        const source = getExportCanvas();
+        if (tab === 'photo' && (!whiteBackground || els.bgRemoveChk.checked)) {
+            const photo = state.sourceCanvasSafe;
+            const pending = prepareIllustrationBackground();
+            if (pending) {
+                await pending;
+                if (photo !== state.sourceCanvasSafe || tab !== state.currentTab) return;
+                if (els.bgRemoveChk.checked) processImage();
+            }
+        }
+        let source = getExportCanvas();
         if (!source) return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
+        if (state.currentTab === 'photo' && !whiteBackground && !els.bgRemoveChk.checked) {
+            source = createTransparentPhoto(source);
+        }
         const filename = filenames[whiteBackground ? 0 : 1];
         const paper = selectedPaper(source);
         if (paper) {
@@ -161,37 +194,67 @@ export function initExportEvents() {
         triggerDownload(canvas.toDataURL('image/png'), filename);
     }
 
-    els.savePng.addEventListener('click', () => {
-        if (!els.savePng.disabled) els.pngSaveDialog.showModal();
+    const pngForm = els.pngSaveDialog.querySelector('form');
+    const transparentBackground = pngForm.elements.namedItem('transparent');
+    const stampForm = els.stampSaveDialog.querySelector('form');
+    const stampTransparent = stampForm.elements.namedItem('transparent');
+
+    function openPngDialog() {
+        pngForm.reset();
+        els.pngSaveDialog.showModal();
+    }
+
+    function saveSvg() {
+        const canvas = getExportCanvas();
+        if (!canvas) return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
+        const { width: w, height: h } = canvas;
+        if (state.currentTab === 'stamp') {
+            const { data } = canvas.getContext('2d').getImageData(0, 0, w, h);
+            const svg = buildRleSvg(w, h, state.stampColor, (x, y) => data[(y * w + x) * 4 + 3] > 128);
+            exportSvg(svg, canvas, selectedPaper(canvas), 'stamp_engraving.svg');
+            return;
+        }
+        const svg = buildRleSvg(w, h, state.engraveColor, (x, y) => state.engraveInk[y * w + x] === 0);
+        exportSvg(svg, canvas, selectedPaper(canvas), 'pencil_sketch_engraving.svg');
+    }
+
+    els.saveResult.addEventListener('click', () => {
+        if (state.currentTab === 'engrave') saveSvg();
+        else if (state.currentTab === 'stamp') {
+            stampForm.reset();
+            els.stampSaveDialog.showModal();
+        } else openPngDialog();
     });
-    els.pngSaveDialog.addEventListener('submit', (event) => {
-        const background = event.submitter?.value;
-        if (background !== 'white' && background !== 'transparent') return;
+    pngForm.querySelector('button[value="cancel"]').addEventListener('click', () => els.pngSaveDialog.close());
+    pngForm.addEventListener('submit', (event) => {
         event.preventDefault();
         els.pngSaveDialog.close();
-        exportPng(background === 'white');
+        exportPng(!transparentBackground.checked);
     });
-    els.saveEngraveSvg.addEventListener('click', () => {
-        setTimeout(() => {
-            const canvas = getExportCanvas();
-            if (!canvas) {
-                return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
-            }
-            const vector = VECTOR_EXPORTS[state.currentTab];
-            if (vector) {
-                exportSvg(vector.create(canvas), canvas, selectedPaper(canvas), vector.filename);
-                return;
-            }
-            const { width: w, height: h } = canvas;
-            if (state.currentTab === 'stamp') {
-                const { data } = canvas.getContext('2d').getImageData(0, 0, w, h);
-                const svg = buildRleSvg(w, h, state.stampColor, (x, y) => data[(y * w + x) * 4 + 3] > 128);
-                exportSvg(svg, canvas, selectedPaper(canvas), 'stamp_engraving.svg');
-                return;
-            }
-            const svg = buildRleSvg(w, h, state.engraveColor, (x, y) => state.engraveInk[y * w + x] === 0);
-            exportSvg(svg, canvas, selectedPaper(canvas), 'pencil_sketch_engraving.svg');
-        }, 20);
+    stampForm.addEventListener('submit', (event) => {
+        const format = event.submitter?.value;
+        if (format !== 'png' && format !== 'svg') return;
+        event.preventDefault();
+        els.stampSaveDialog.close();
+        if (format === 'png') exportPng(!stampTransparent.checked);
+        else saveSvg();
+    });
+    els.printResult.addEventListener('click', () => {
+        paperSelect.value = paperSettings.size;
+        orientation.value = paperSettings.orientation;
+        imageScale.value = String(paperSettings.scalePercent);
+        syncPaperOptions();
+        els.printSettingsDialog.showModal();
+    });
+    printForm.querySelector('button[value="cancel"]').addEventListener('click', () => els.printSettingsDialog.close());
+    printForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!state.sourceCanvasSafe && !canSaveStampAlone()) {
+            return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
+        }
+        paperSettings = { size: paperSelect.value, orientation: orientation.value, scalePercent: readImageScale() };
+        els.printSettingsDialog.close();
+        window.print();
     });
 
     function clearPrintSheet() {

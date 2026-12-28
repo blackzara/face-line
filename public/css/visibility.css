@@ -23,7 +23,7 @@
 }
 
 /* 4. 수동 지우개 툴 노출 제어 */
-.container[data-show-eraser="false"] #eraserSection {
+.container:is([data-show-eraser="false"], [data-tab="coloring"]) #eraserSection {
     display: none;
 }
 

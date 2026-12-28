@@ -1,18 +1,29 @@
 import { els } from '../core/dom.js';
 import { isColoringPreview, state } from '../core/state.js';
-import { fillColoringRegion } from '../engines/coloring-page.js';
-import { drawColoringBrush, getColoringBrushDiameter, startColoringBrush } from '../engines/coloring-brush.js';
+import { fillColoringRegion, getColoringHistoryAvailability, redoColoringStroke, resetColoringEdits, undoColoringStroke } from '../engines/coloring-page.js';
+import { drawColoringBrush, drawColoringToolSample, getColoringBrushDiameter, startColoringBrush } from '../engines/coloring-brush.js';
+import { updateEraserSize } from '../engines/eraser-engine.js';
 import { hideTouchLoupe, showTouchLoupe } from './touch-loupe.js';
 
 export function initColoringPalette(onSelectTool) {
     const swatches = document.getElementById('coloringSwatches');
     const picker = document.getElementById('coloringColor');
     const colorHex = document.getElementById('coloringColorHex');
-    const tool = document.getElementById('coloringTool');
+    const toolPicker = document.getElementById('coloringToolPicker');
+    const toolSummary = toolPicker.querySelector('summary');
+    const toolIcon = document.getElementById('coloringToolIcon');
+    const tools = document.getElementById('coloringTools');
+    const toolButtons = tools.querySelectorAll('[data-tool]');
     const size = document.getElementById('coloringBrushSize');
-    const opacity = document.getElementById('coloringBrushOpacity');
+    const transparency = document.getElementById('coloringBrushTransparency');
     const sizeValue = document.getElementById('coloringBrushSizeValue');
-    const opacityValue = document.getElementById('coloringBrushOpacityValue');
+    const transparencyValue = document.getElementById('coloringBrushTransparencyValue');
+    const stepButtons = document.querySelectorAll('#coloringBrushTools .step-tri-btn');
+    const brushSizeMax = size.max;
+    let brushSize = size.valueAsNumber;
+    const resetButton = document.getElementById('coloringResetBtn');
+    const undoButton = document.getElementById('coloringUndoBtn');
+    const redoButton = document.getElementById('coloringRedoBtn');
     const { coloringCanvas: canvas } = els;
     const surface = canvas.parentElement;
     const viewport = els.sliderViewport;
@@ -20,6 +31,9 @@ export function initColoringPalette(onSelectTool) {
     guide.className = 'coloring-brush-guide';
     guide.setAttribute('aria-hidden', 'true');
     guide.hidden = true;
+    const pointerIcon = document.createElement('span');
+    pointerIcon.className = 'coloring-pointer-icon';
+    guide.append(pointerIcon);
     viewport.append(guide);
     let color = picker.value;
     let tap;
@@ -48,12 +62,53 @@ export function initColoringPalette(onSelectTool) {
     });
     selectColor(color);
     picker.addEventListener('input', () => selectColor(picker.value));
+    resetButton.addEventListener('click', () => {
+        finishBrush();
+        tap = null;
+        resetColoringEdits(canvas);
+    });
+    undoButton.addEventListener('click', () => undoColoringStroke(canvas));
+    redoButton.addEventListener('click', () => redoColoringStroke(canvas));
+    canvas.addEventListener('faceline:coloring-redrawn', () => {
+        const { reset, undo, redo } = getColoringHistoryAvailability(canvas);
+        resetButton.disabled = !reset;
+        undoButton.disabled = !undo;
+        redoButton.disabled = !redo;
+    });
 
     function syncBrushTools() {
-        state.coloringTool = tool.value;
-        const isBrush = tool.value !== 'fill';
+        const selected = tools.querySelector(`[data-tool="${state.coloringTool}"]`);
+        for (const button of toolButtons) {
+            button.setAttribute('aria-pressed', String(button === selected));
+        }
+        const icon = selected.querySelector('svg');
+        toolIcon.replaceChildren(icon.cloneNode(true));
+        pointerIcon.replaceChildren(icon.cloneNode(true));
+        const [tipX, tipY] = selected.dataset.hotspot.split(' ').map(Number);
+        const { width, height } = icon.viewBox.baseVal;
+        pointerIcon.style.transform = `translate(${-tipX / width * 100}%, ${-tipY / height * 100}%)`;
+        const name = selected.getAttribute('aria-label');
+        toolSummary.setAttribute('aria-label', `색칠 도구 선택, 현재 도구 ${name}`);
+        toolSummary.title = name;
+        const isEraser = state.coloringTool === 'eraser';
+        const isBrush = state.coloringTool !== 'fill' && !isEraser;
+        guide.toggleAttribute('data-fill', !isBrush);
         els.appContainer.dataset.coloringBrush = String(isBrush);
-        size.disabled = opacity.disabled = !isBrush;
+        size.max = isEraser ? els.eraserSizeRange.max : brushSizeMax;
+        size.value = isEraser ? state.coloringEraserSize : brushSize;
+        size.disabled = !isBrush && !isEraser;
+        transparency.disabled = !isBrush;
+        syncSliderValues();
+    }
+
+    function syncSliderValues() {
+        sizeValue.value = `${size.value}px`;
+        transparencyValue.value = state.coloringTool === 'eraser' ? '—' : `${transparency.value}%`;
+        for (const button of stepButtons) {
+            const input = document.getElementById(button.dataset.target);
+            const limit = button.dataset.dir === '1' ? input.max : input.min;
+            button.disabled = input.disabled || input.value === limit;
+        }
     }
 
     function finishBrush() {
@@ -76,60 +131,126 @@ export function initColoringPalette(onSelectTool) {
             pressure: event.pointerType === 'pen' && event.pressure > 0 ? event.pressure : 1 };
     }
 
-    function canDrawWithBrush() {
-        return isColoringPreview() && !state.eraserMode && state.coloringTool !== 'fill' &&
+    function canUseColoringTool() {
+        return isColoringPreview() && !state.eraserMode && state.coloringTool !== 'eraser' &&
             !surface.classList.contains('region-editing');
     }
 
-    function showBrushGuide(event, point) {
+    function showToolPointer(event, point) {
         const inside = point && point.x >= 0 && point.y >= 0 && point.x < canvas.width && point.y < canvas.height;
         const touch = event.pointerType === 'touch';
-        if (!inside || !canDrawWithBrush() || (event.buttons & 6) || (touch && !stroke)) {
+        const isBrush = state.coloringTool !== 'fill';
+        if (!inside || !canUseColoringTool() || (event.buttons & 6) || (touch && !stroke)) {
             guide.hidden = true;
             if (touch && stroke) hideTouchLoupe();
             return;
         }
-        const diameter = getColoringBrushDiameter(state.coloringTool, Number(size.value), point.pressure);
         const bounds = viewport.getBoundingClientRect();
-        guide.style.left = `${point.clientX - bounds.left - viewport.clientLeft}px`;
-        guide.style.top = `${point.clientY - bounds.top - viewport.clientTop}px`;
-        guide.style.width = guide.style.height = `${Math.max(3, diameter * point.scale)}px`;
+        const x = point.clientX - bounds.left - viewport.clientLeft;
+        const y = point.clientY - bounds.top - viewport.clientTop;
+        guide.style.left = `${x}px`;
+        guide.style.top = `${y}px`;
+        pointerIcon.hidden = touch;
+        if (isBrush) {
+            const diameter = getColoringBrushDiameter(state.coloringTool, Number(size.value), point.pressure);
+            guide.style.setProperty('--brush-guide-diameter', `${Math.max(3, diameter * point.scale)}px`);
+            if (touch) showTouchLoupe(canvas, point, diameter);
+        }
         guide.hidden = false;
-        if (touch) showTouchLoupe(canvas, point, diameter);
     }
 
-    tool.addEventListener('change', () => {
+    tools.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-tool]');
+        if (!button) return;
         finishBrush();
+        tap = null;
+        state.coloringTool = button.dataset.tool;
         syncBrushTools();
-        onSelectTool();
+        toolPicker.open = false;
+        toolSummary.focus();
+        onSelectTool(state.coloringTool);
     });
-    size.addEventListener('input', () => { sizeValue.value = `${size.value}px`; });
-    opacity.addEventListener('input', () => { opacityValue.value = `${opacity.value}%`; });
+
+    function positionToolMenu() {
+        if (!toolPicker.open) return;
+        const anchor = toolPicker.getBoundingClientRect();
+        const height = tools.offsetHeight;
+        const gap = 6;
+        const edge = 8;
+        const above = anchor.top - height - gap;
+        const below = anchor.bottom + gap;
+        const top = above >= edge ? above : Math.max(edge, Math.min(below, window.innerHeight - height - edge));
+        tools.style.top = `${top - anchor.top}px`;
+        tools.style.bottom = 'auto';
+    }
+
+    toolPicker.addEventListener('toggle', () => {
+        if (!toolPicker.open) return;
+        if (!tools.querySelector('canvas')) {
+            for (const button of toolButtons) {
+                const sample = document.createElement('canvas');
+                sample.className = 'coloring-tool-sample';
+                sample.width = 90;
+                sample.height = 24;
+                sample.setAttribute('aria-hidden', 'true');
+                drawColoringToolSample(sample, button.dataset.tool);
+                button.append(sample);
+            }
+        }
+        positionToolMenu();
+    });
+    window.addEventListener('resize', positionToolMenu);
+    window.addEventListener('scroll', positionToolMenu, { passive: true });
+    toolPicker.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !toolPicker.open) return;
+        event.stopPropagation();
+        toolPicker.open = false;
+        toolSummary.focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+        if (toolPicker.open && !toolPicker.contains(event.target)) toolPicker.open = false;
+    });
+    size.addEventListener('input', () => {
+        if (state.coloringTool === 'eraser') updateEraserSize(size.valueAsNumber);
+        else brushSize = size.valueAsNumber;
+        syncSliderValues();
+    });
+    transparency.addEventListener('input', syncSliderValues);
+    for (const button of stepButtons) {
+        button.addEventListener('click', () => {
+            const input = document.getElementById(button.dataset.target);
+            if (button.dataset.dir === '1') input.stepUp();
+            else input.stepDown();
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    }
     syncBrushTools();
     new MutationObserver(() => {
-        if (!canDrawWithBrush()) finishBrush();
+        if (!isColoringPreview()) toolPicker.open = false;
+        if (!canUseColoringTool()) finishBrush();
     }).observe(els.appContainer, { attributeFilter: ['data-tab', 'data-eraser-active'] });
     viewport.addEventListener('wheel', () => { guide.hidden = true; }, { capture: true, passive: true });
+    surface.addEventListener('pointerenter', (event) => showToolPointer(event, imagePoint(event)));
     surface.addEventListener('pointerleave', () => { guide.hidden = true; });
 
     surface.addEventListener('pointerdown', (event) => {
         if (event.pointerType === 'touch' && !event.isPrimary) finishBrush();
-        if (!isColoringPreview() || state.eraserMode || !event.isPrimary || event.button !== 0) {
+        if (!canUseColoringTool() || !event.isPrimary || event.button !== 0) {
             tap = null;
             guide.hidden = true;
             return;
         }
         if (state.coloringTool !== 'fill') {
-            if (!canDrawWithBrush()) return;
             const point = imagePoint(event);
             if (!point || point.x < 0 || point.y < 0 || point.x >= canvas.width || point.y >= canvas.height) return;
-            const brush = startColoringBrush(canvas, state.coloringTool, color, Number(size.value), Number(opacity.value));
+            const opacity = 100 - transparency.valueAsNumber;
+            const brush = startColoringBrush(canvas, state.coloringTool, color, size.valueAsNumber, opacity);
             if (!brush) return;
             event.preventDefault();
             stroke = { id: event.pointerId, brush };
             surface.setPointerCapture(stroke.id);
             drawColoringBrush(canvas, brush, point);
-            showBrushGuide(event, point);
+            showToolPointer(event, point);
             return;
         }
         tap = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -137,16 +258,16 @@ export function initColoringPalette(onSelectTool) {
 
     surface.addEventListener('pointermove', (event) => {
         if (stroke?.id === event.pointerId) {
-            if (!canDrawWithBrush()) {
+            if (!canUseColoringTool()) {
                 finishBrush();
                 return;
             }
             const point = imagePoint(event);
             if (point) drawColoringBrush(canvas, stroke.brush, point);
-            showBrushGuide(event, point);
+            showToolPointer(event, point);
             return;
         }
-        if (canDrawWithBrush() && event.pointerType !== 'touch') showBrushGuide(event, imagePoint(event));
+        if (event.pointerType !== 'touch') showToolPointer(event, imagePoint(event));
         else guide.hidden = true;
         if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 7) tap = null;
     });
@@ -161,12 +282,12 @@ export function initColoringPalette(onSelectTool) {
     surface.addEventListener('pointerup', (event) => {
         if (stroke?.id === event.pointerId) {
             const point = imagePoint(event);
-            if (point && canDrawWithBrush()) drawColoringBrush(canvas, stroke.brush, point);
+            if (point && canUseColoringTool()) drawColoringBrush(canvas, stroke.brush, point);
             finishBrush();
-            if (event.pointerType !== 'touch') showBrushGuide(event, point);
+            if (event.pointerType !== 'touch') showToolPointer(event, point);
             return;
         }
-        if (!isColoringPreview() || state.eraserMode || tap?.id !== event.pointerId) return;
+        if (!canUseColoringTool() || tap?.id !== event.pointerId) return;
         const distance = Math.hypot(event.clientX - tap.x, event.clientY - tap.y);
         tap = null;
         if (distance > 7) return;

@@ -1,0 +1,90 @@
+:root {
+    --button-border: #cbd5e1;
+    --button-selected: #eff6ff;
+    --button-hover: #e8f1ff;
+    --button-hover-border: #83abef;
+    --button-pressed: #d7e8ff;
+}
+
+:is(button, summary, .file-upload-btn, .part-chip, .stamp-layer-row, .bg-remove-chip, .png-save-row, input[type="color"]) {
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+:is(button, summary, .file-upload-btn, .part-chip, .stamp-layer-row, .preview-mode-buttons .bg-remove-chip, .png-save-row):not(:where(
+    :disabled, .disabled, .bg-remove-chip:has(.region-trigger:disabled),
+    .dot, .mini-dot, .swatch-btn, .coloring-swatch, .slide-tab, .control-label,
+    .btn-add-stamp, .stamp-del-btn, .region-trigger, .png-save-row > button
+)) {
+    background-color: var(--card);
+    border-color: var(--button-border);
+    color: var(--text);
+}
+
+:is(button, summary, .part-chip, .stamp-layer-row, .preview-mode-buttons .bg-remove-chip):is(
+    .active, .selected, [aria-pressed="true"], .coloring-tool-picker[open] > summary,
+    .bg-remove-chip:has(.region-trigger[aria-expanded="true"])
+):not(:where(:disabled, .dot, .mini-dot, .swatch-btn, .coloring-swatch, .control-label, .region-trigger)) {
+    background-color: var(--button-selected);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.png-save-row > button.btn {
+    background: transparent;
+}
+
+@media (hover: hover) {
+    :is(button, summary, .file-upload-btn, .part-chip, .stamp-layer-row, .preview-mode-buttons .bg-remove-chip, .png-save-row, input[type="color"]):hover:not(:where(
+        :disabled, .disabled, [aria-disabled="true"], .bg-remove-chip:has(.region-trigger:disabled),
+        .control-label, .region-trigger, .png-save-row > button, .stamp-layer-row:has(button:hover)
+    )) {
+        border-color: var(--button-hover-border);
+        box-shadow: inset 0 0 0 1px var(--button-hover-border);
+    }
+
+    :is(button, summary, .file-upload-btn, .part-chip, .stamp-layer-row, .preview-mode-buttons .bg-remove-chip, .png-save-row):hover:not(:where(
+        :disabled, .disabled, [aria-disabled="true"], .bg-remove-chip:has(.region-trigger:disabled),
+        .dot, .mini-dot, .swatch-btn, .coloring-swatch, .btn-add-stamp, .stamp-del-btn,
+        .control-label, .region-trigger, .png-save-row > button, .stamp-layer-row:has(button:hover)
+    )) {
+        background-color: var(--button-hover);
+    }
+}
+
+:is(button, summary, .file-upload-btn, .part-chip, .stamp-layer-row, .preview-mode-buttons .bg-remove-chip, .png-save-row, input[type="color"]):active:not(:where(
+    :disabled, .disabled, [aria-disabled="true"], .bg-remove-chip:has(.region-trigger:disabled),
+    .control-label, .region-trigger, .png-save-row > button, .stamp-layer-row:has(button:active)
+)) {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+:is(button, summary, .file-upload-btn, .part-chip, .stamp-layer-row, .preview-mode-buttons .bg-remove-chip, .png-save-row):active:not(:where(
+    :disabled, .disabled, [aria-disabled="true"], .bg-remove-chip:has(.region-trigger:disabled),
+    .dot, .mini-dot, .swatch-btn, .coloring-swatch, .btn-add-stamp, .stamp-del-btn,
+    .control-label, .region-trigger, .png-save-row > button, .stamp-layer-row:has(button:active)
+)) {
+    background-color: var(--button-pressed);
+}
+
+:is(button, summary, input[type="color"]):focus-visible:not(:where(.control-label)),
+.file-upload-btn:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.control-label:focus-visible {
+    outline: none;
+}
+
+.control-chip-card:has(.control-label:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(button, summary, .file-upload-btn, .part-chip, .stamp-layer-row, .bg-remove-chip, .png-save-row, input[type="color"]) {
+        transition: none;
+    }
+}

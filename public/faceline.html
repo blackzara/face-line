@@ -5,14 +5,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FaceLine</title>
+    <link rel="manifest" href="./app/face-line.webmanifest" />
+    <meta name="theme-color" content="#f4f6f9" />
+    <link rel="apple-touch-icon" href="./images/face-line-192.png" />
     <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="images/favicon.ico" />
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/viewer.css" />
     <link rel="stylesheet" href="css/controls.css" />
     <link rel="stylesheet" href="css/visibility.css" />
+    <link rel="stylesheet" href="css/button-states.css" />
 </head>
 
 <body>
+    <svg hidden aria-hidden="true">
+        <defs>
+            <path id="historyResetIcon" d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/>
+            <path id="historyUndoIcon" d="M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-3"/>
+            <path id="historyRedoIcon" d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>
+        </defs>
+    </svg>
     <!-- data-tab, data-part, data-show-parts, data-show-eraser 속성으로 하위 UI 노출을 CSS가 자동 제어 -->
     <div class="container" id="appContainer" data-tab="photo" data-part="all" data-show-parts="true" data-show-eraser="false">
         
@@ -77,14 +88,26 @@
             <section class="region-editor" id="regionEditor" aria-labelledby="regionEditorTitle" hidden>
                 <div class="region-editor-header">
                     <h2 id="regionEditorTitle">영역편집</h2>
+                    <div class="coloring-history" role="group" aria-label="영역 편집 기록">
+                        <button type="button" class="coloring-history-btn" id="regionEditorAuto" title="초기화" aria-label="초기화">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyResetIcon"/></svg>
+                        </button>
+                        <button type="button" class="coloring-history-btn" id="regionEditorUndo" title="되돌리기" aria-label="되돌리기" disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyUndoIcon"/></svg>
+                        </button>
+                        <button type="button" class="coloring-history-btn" id="regionEditorRedo" title="다시 실행" aria-label="다시 실행" disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyRedoIcon"/></svg>
+                        </button>
+                    </div>
                     <button type="button" id="regionEditorFillPreview" aria-pressed="false" hidden>미리보기</button>
                 </div>
+                <p class="region-editor-status" id="regionEditorSubjectStatus" role="status" hidden></p>
                 <div class="region-editor-tools">
                     <div id="regionEditorBrushControl"></div>
+                    <button type="button" id="regionEditorSubject" aria-pressed="false" hidden>피사체 지정</button>
+                    <button type="button" id="regionEditorSubjectRemove" aria-pressed="false" hidden>피사체 제외</button>
                     <button type="button" id="regionEditorAdd" aria-pressed="true">영역 추가</button>
                     <button type="button" id="regionEditorRemove" aria-pressed="false">영역 제외</button>
-                    <button type="button" id="regionEditorAuto">초기화</button>
-                    <button type="button" id="regionEditorUndo" disabled>되돌리기</button>
                     <button type="button" id="regionEditorCancel">취소</button>
                     <button type="button" id="regionEditorApply">적용</button>
                 </div>
@@ -120,6 +143,17 @@
         <div class="panel editor-controls" style="margin-bottom:0;">
             
             <section id="coloringPalette" class="coloring-palette svg-color-box" aria-labelledby="coloringPaletteLabel">
+                <div class="coloring-history" role="group" aria-label="색칠 편집 기록">
+                    <button type="button" class="coloring-history-btn" id="coloringResetBtn" title="색칠 초기화" aria-label="색칠 초기화" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyResetIcon"/></svg>
+                    </button>
+                    <button type="button" class="coloring-history-btn" id="coloringUndoBtn" title="되돌리기" aria-label="되돌리기" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyUndoIcon"/></svg>
+                    </button>
+                    <button type="button" class="coloring-history-btn" id="coloringRedoBtn" title="다시 실행" aria-label="다시 실행" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyRedoIcon"/></svg>
+                    </button>
+                </div>
                 <span id="coloringPaletteLabel">색상:</span>
                 <div id="coloringSwatches" class="coloring-swatches" role="group" aria-labelledby="coloringPaletteLabel"></div>
                 <input type="color" id="coloringColor" value="#ef4444" aria-label="색칠할 색상 직접 선택" />
@@ -127,26 +161,59 @@
             </section>
 
             <div id="coloringBrushTools" class="coloring-brush-tools" role="group" aria-label="색칠 도구">
-                <label>도구
-                    <select id="coloringTool" class="stamp-select">
-                        <option value="fill">영역 채우기</option>
-                        <option value="brush">붓</option>
-                        <option value="crayon">크레용</option>
-                        <option value="marker">마커</option>
-                        <option value="pencil">연필</option>
-                        <option value="watercolor">수채화</option>
-                        <option value="airbrush">에어브러시</option>
-                        <option value="oil">유화 브러시</option>
-                    </select>
-                </label>
-                <label>크기
-                    <input id="coloringBrushSize" type="range" min="1" max="100" step="1" value="20" disabled />
+                <details id="coloringToolPicker" class="coloring-tool-picker">
+                    <summary aria-label="색칠 도구 선택">
+                        <span id="coloringToolIcon" aria-hidden="true"></span>
+                        <svg class="coloring-tool-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="m2 2 4 4 4-4"/></svg>
+                    </summary>
+                    <div id="coloringTools" class="coloring-tool-buttons" role="group" aria-label="도구 선택">
+                        <button type="button" data-tool="fill" data-hotspot="20 21.5" title="영역 채우기" aria-label="영역 채우기" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 7-7 7 7-6 6a2 2 0 0 1-3 0Z M6 13h12 M12 6V4a2 2 0 1 0-4 0v5 M20 16c1 1.4 2 2.6 2 3.5a2 2 0 0 1-4 0c0-.9 1-2.1 2-3.5Z"/></svg>
+                        </button>
+                        <button type="button" data-tool="airbrush" data-hotspot="6 6" title="에어브러시" aria-label="에어브러시" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h5v4h-5z M8 9h11v11H8z M6 6h5 M3 3h.1M3 6h.1M3 9h.1 M8 13h11"/></svg>
+                        </button>
+                        <button type="button" data-tool="crayon" data-hotspot="13.5 4" title="크레용" aria-label="크레용" aria-pressed="true">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 9l3.5-5L17 9v10a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1Z M10 9h7m-7 7h7m-7-2 7-3 M4 20h2"/></svg>
+                        </button>
+                        <button type="button" data-tool="marker" data-hotspot="5 20" title="마커" aria-label="마커" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 12 8-8a1.5 1.5 0 0 1 2 0l2 2a1.5 1.5 0 0 1 0 2l-8 8Z M9 12l-2 2 4 4 2-2m-5-1-2 2-1 3 4-1 1-2 M3 22h8"/></svg>
+                        </button>
+                        <button type="button" data-tool="brush" data-hotspot="3 19.5" title="붓" aria-label="붓" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 8-10a2 2 0 0 1 3 3l-9 9m-2-2 2 2m-4-3c-2 0-3 1.5-3 3.5 0 1.5-.7 2.5-2 3 2.5 1 6 1 7.5-1A3.4 3.4 0 0 0 8 13Z"/></svg>
+                        </button>
+                        <button type="button" data-tool="pencil" data-hotspot="4 20" title="연필" aria-label="연필" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L9 19Z M14 6l4 4 M5 15l4 4 M8 16l7-7"/></svg>
+                        </button>
+                        <button type="button" data-tool="watercolor" data-hotspot="12 3" title="수채화" aria-label="수채화" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c2.6 3.3 5 6.5 5 9a5 5 0 0 1-10 0c0-2.5 2.4-5.7 5-9Z M10 12a2 2 0 0 0 2 2m-9 5c1.5-1.2 3-1.2 4.5 0s3 1.2 4.5 0 3-1.2 4.5 0 3 1.2 4.5 0"/></svg>
+                        </button>
+                        <button type="button" data-tool="oil" data-hotspot="7 21" title="유화" aria-label="유화" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 10 3 3 7-7a1.4 1.4 0 0 0-2-2Z M9 9l5 5-3 4-6-6Z M5 12l-2 5 4 4 4-3m-5-1 1-2m1 4 1-2"/></svg>
+                        </button>
+                        <button type="button" data-tool="eraser" data-hotspot="4 17" title="지우개" aria-label="지우개" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 8-10a2 2 0 0 1 3-.3l5 4a2 2 0 0 1 .3 3L14 20H8l-4-3a1.5 1.5 0 0 1 0-2Zm4-5 9 7m-3 3h7"/></svg>
+                        </button>
+                    </div>
+                </details>
+                <div class="coloring-slider-row">
+                    <label for="coloringBrushSize">크기</label>
+                    <div class="range-step-row">
+                        <button type="button" class="step-tri-btn" data-target="coloringBrushSize" data-dir="-1" aria-label="크기 줄이기" disabled>◀</button>
+                        <input id="coloringBrushSize" type="range" min="1" max="100" step="1" value="20" disabled />
+                        <button type="button" class="step-tri-btn" data-target="coloringBrushSize" data-dir="1" aria-label="크기 늘리기" disabled>▶</button>
+                    </div>
                     <output id="coloringBrushSizeValue" for="coloringBrushSize">20px</output>
-                </label>
-                <label>불투명도
-                    <input id="coloringBrushOpacity" type="range" min="5" max="100" step="5" value="80" disabled />
-                    <output id="coloringBrushOpacityValue" for="coloringBrushOpacity">80%</output>
-                </label>
+                </div>
+                <div class="coloring-slider-row">
+                    <label for="coloringBrushTransparency">투명도</label>
+                    <div class="range-step-row">
+                        <button type="button" class="step-tri-btn" data-target="coloringBrushTransparency" data-dir="-1" aria-label="투명도 줄이기" disabled>◀</button>
+                        <input id="coloringBrushTransparency" type="range" min="0" max="100" step="5" value="50" disabled />
+                        <button type="button" class="step-tri-btn" data-target="coloringBrushTransparency" data-dir="1" aria-label="투명도 높이기" disabled>▶</button>
+                    </div>
+                    <output id="coloringBrushTransparencyValue" for="coloringBrushTransparency">50%</output>
+                </div>
             </div>
 
             <!-- 각인용 SVG와 도장 탭에서 사용하는 색상 및 지우개 -->
@@ -166,9 +233,9 @@
 
                 <div class="eraser-section" id="eraserSection">
                     <div class="eraser-box">
-                        <button type="button" class="eraser-toggle-btn" id="eraserToggleBtn">지우개</button>
-                        <span style="font-size:12px;font-weight:700;color:#334155;white-space:nowrap;">크기:</span>
-                        <div class="range-step-row" style="flex:1; min-width:100px;">
+                        <button type="button" class="eraser-toggle-btn" id="eraserToggleBtn" aria-pressed="false">지우개</button>
+                        <label class="eraser-size-label" for="eraserSizeRange">크기:</label>
+                        <div class="range-step-row">
                             <button type="button" class="step-tri-btn" data-target="eraserSizeRange" data-dir="-1" aria-label="감소">◀</button>
                             <input type="range" id="eraserSizeRange" min="1" max="50" step="1" value="12" />
                             <button type="button" class="step-tri-btn" data-target="eraserSizeRange" data-dir="1" aria-label="증가">▶</button>
@@ -254,37 +321,59 @@
 
             <!-- ⑤ 하단 액션 및 내보내기 버튼 바 -->
             <div class="bottom-bar">
-                <div class="paper-options" role="group" aria-label="저장 용지 설정">
-                    <label>용지
-                        <select id="exportPaper">
-                            <option value="original">원본 크기</option>
-                            <option value="a4">A4</option>
-                            <option value="a3">A3</option>
-                            <option value="a5">A5</option>
-                            <option value="letter">Letter</option>
-                        </select>
-                    </label>
-                    <label>방향
-                        <select id="exportOrientation" disabled>
-                            <option value="auto">자동</option>
-                            <option value="portrait">세로</option>
-                            <option value="landscape">가로</option>
-                        </select>
-                    </label>
-                    <label>이미지 크기
-                        <input id="exportImageScale" type="number" min="1" max="100" step="1" value="90" inputmode="numeric" disabled /> %
-                    </label>
-                </div>
                 <div class="download-bar">
-                    <button type="button" class="btn" id="savePng" aria-haspopup="dialog" aria-controls="pngSaveDialog">PNG 저장</button>
-                    <button type="button" class="btn" id="saveEngraveSvg">SVG 저장</button>
+                    <button type="button" class="btn" id="saveResult" aria-haspopup="dialog" aria-controls="pngSaveDialog">저장</button>
+                    <button type="button" class="btn" id="printResult" aria-haspopup="dialog" aria-controls="printSettingsDialog">프린트</button>
                 </div>
-                <dialog class="png-save-dialog" id="pngSaveDialog" aria-labelledby="pngSaveTitle">
-                    <h2 id="pngSaveTitle">PNG 배경 선택</h2>
+                <dialog class="export-dialog" id="pngSaveDialog" aria-labelledby="pngSaveTitle">
+                    <h2 id="pngSaveTitle">PNG 저장</h2>
                     <form method="dialog">
-                        <button type="submit" class="btn" value="white" autofocus>흰 배경</button>
-                        <button type="submit" class="btn" value="transparent">투명</button>
+                        <div class="png-save-row">
+                            <input type="checkbox" name="transparent" aria-label="투명 배경" />
+                            <button type="submit" class="btn" autofocus>(투명배경) PNG 저장</button>
+                        </div>
+                        <button type="button" class="btn" value="cancel">취소</button>
+                    </form>
+                </dialog>
+                <dialog class="export-dialog" id="stampSaveDialog" aria-labelledby="stampSaveTitle">
+                    <h2 id="stampSaveTitle">도장 저장</h2>
+                    <form method="dialog">
+                        <div class="png-save-row">
+                            <input type="checkbox" name="transparent" aria-label="투명 배경" />
+                            <button type="submit" class="btn" value="png" autofocus>(투명배경) PNG 저장</button>
+                        </div>
+                        <button type="submit" class="btn" value="svg">SVG 저장</button>
                         <button type="submit" class="btn" value="cancel">취소</button>
+                    </form>
+                </dialog>
+                <dialog class="export-dialog" id="printSettingsDialog" aria-labelledby="printSettingsTitle">
+                    <h2 id="printSettingsTitle">프린트 설정</h2>
+                    <form method="dialog">
+                        <div class="paper-options">
+                            <label><span>용지</span>
+                                <select id="exportPaper" autofocus>
+                                    <option value="original">원본 크기</option>
+                                    <option value="a4">A4</option>
+                                    <option value="a3">A3</option>
+                                    <option value="a5">A5</option>
+                                    <option value="letter">Letter</option>
+                                </select>
+                            </label>
+                            <label><span>방향</span>
+                                <select id="exportOrientation" disabled>
+                                    <option value="auto">자동</option>
+                                    <option value="portrait">세로</option>
+                                    <option value="landscape">가로</option>
+                                </select>
+                            </label>
+                            <label><span>이미지 크기</span>
+                                <span class="paper-image-scale">
+                                    <input id="exportImageScale" type="number" min="1" max="100" step="1" value="90" inputmode="numeric" disabled /> %
+                                </span>
+                            </label>
+                        </div>
+                        <button type="button" class="btn" value="cancel">취소</button>
+                        <button type="submit" class="btn">확인</button>
                     </form>
                 </dialog>
             </div>

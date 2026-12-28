@@ -3,9 +3,12 @@ import { els } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { createFilledAccessoryPhoto, getAutomaticAccessoryRegion } from '../engines/face-accessory.js';
 import { applyCanvasRotation } from '../engines/mask-engine.js';
+import { buildFilteredSourceCanvas } from '../engines/photo-engine.js';
 import { getStampPreviewPlacement } from '../engines/stamp-engine.js';
 import { MASK_PREVIEW_COLOR, writeMaskPreviewPixels } from './mask-preview-style.js';
-import { getAutomaticBackgroundRegion, getEditedRegion, saveEditedRegion } from '../engines/region-edits.js';
+import { getEditedRegion, saveEditedRegion } from '../engines/region-edits.js';
+import { canSelectIllustrationSubject, detectIllustrationSubject, getBackgroundRegionWithFallback,
+    prepareIllustrationBackground } from '../engines/illustration-background.js';
 import { hideTouchLoupe, showTouchLoupe } from './touch-loupe.js';
 
 const MAX_REGION_UNDO = 15;
@@ -25,16 +28,21 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     let canvas = photoCanvas;
     const photo = document.getElementById('regionEditorPhoto');
     const overlay = document.getElementById('regionEditorOverlay');
-    const brushLayer = document.createElement('div');
-    brushLayer.className = 'region-editor-layer region-brush-preview';
-    brushLayer.setAttribute('aria-hidden', 'true');
-    brushLayer.hidden = true;
+    const maskAnchor = document.createElement('div');
+    maskAnchor.className = 'region-editor-layer region-mask-anchor';
+    const maskView = document.createElement('div');
+    maskView.className = 'region-mask-view';
+    viewport.append(maskView);
     const brushOutline = document.createElement('div');
     brushOutline.className = 'region-brush-outline';
-    brushLayer.append(brushOutline);
+    brushOutline.setAttribute('aria-hidden', 'true');
+    brushOutline.hidden = true;
+    viewport.append(brushOutline);
     const add = document.getElementById('regionEditorAdd');
     const remove = document.getElementById('regionEditorRemove');
     const undo = document.getElementById('regionEditorUndo');
+    const redo = document.getElementById('regionEditorRedo');
+    const apply = document.getElementById('regionEditorApply');
     let brushSize = 14;
     const brushControl = createControlCard(
         { label: '브러시 크기', min: 4, max: 60, step: 1, unit: 'px' },
@@ -50,7 +58,12 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     increase.setAttribute('aria-label', '브러시 크기 늘리기');
     document.getElementById('regionEditorBrushControl').replaceWith(brushControl);
     const fillPreviewButton = document.getElementById('regionEditorFillPreview');
+    const subjectButton = document.getElementById('regionEditorSubject');
+    const subjectRemoveButton = document.getElementById('regionEditorSubjectRemove');
+    const subjectStatus = document.getElementById('regionEditorSubjectStatus');
     const editButtons = [...document.querySelectorAll('[data-edit-region]')];
+    const backgroundButton = editButtons.find((button) => button.dataset.editRegion === 'background');
+    const backgroundButtonLabel = backgroundButton.textContent;
     const photoCtx = photo.getContext('2d');
     const overlayCtx = overlay.getContext('2d');
 
@@ -61,24 +74,47 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     let fillPreview;
     let toSource;
     let brushPosition;
+    let placementFrame;
+    let subjectMode = null;
+    let subjectRequest;
+    let openingBackground;
     const touches = new Set();
     const drafts = new Map();
     const histories = new Map();
     const committedHistories = new Map();
+    const subjectSelections = new WeakSet();
 
     function setMode(next) {
+        setSubjectMode(null);
         adding = next;
-        brushOutline.classList.toggle('removing', !next);
         add.setAttribute('aria-pressed', String(next));
         remove.setAttribute('aria-pressed', String(!next));
         showBrushSize();
     }
 
-    function automaticRegion() {
-        return kind === 'background' ? getAutomaticBackgroundRegion() : getAutomaticAccessoryRegion();
+    function showSubjectStatus(message = '') {
+        subjectStatus.textContent = message;
+        subjectStatus.hidden = !message;
     }
 
-    function applyRegionTransform(ctx) {
+    function setSubjectMode(mode) {
+        subjectMode = mode;
+        subjectRequest = null;
+        apply.disabled = false;
+        subjectButton.setAttribute('aria-pressed', String(mode === 'add'));
+        subjectRemoveButton.setAttribute('aria-pressed', String(mode === 'remove'));
+        overlay.classList.toggle('region-subject-picking', Boolean(mode));
+        add.setAttribute('aria-pressed', String(!mode && adding));
+        remove.setAttribute('aria-pressed', String(!mode && !adding));
+        showSubjectStatus();
+        renderBrush();
+    }
+
+    function automaticRegion() {
+        return kind === 'background' ? getBackgroundRegionWithFallback() : getAutomaticAccessoryRegion();
+    }
+
+    function applyPreviewPlacement(ctx) {
         const { width, height } = photoCanvas;
         const scale = Math.min(canvas.width / width, canvas.height / height);
         const dw = width * scale;
@@ -88,6 +124,11 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         const bounds = stampPlacement ?? { dx: (canvas.width - dw) / 2, dy: (canvas.height - dh) / 2, dw, dh };
         ctx.translate(bounds.dx, bounds.dy);
         ctx.scale(bounds.dw / width, bounds.dh / height);
+    }
+
+    function applyRegionTransform(ctx) {
+        applyPreviewPlacement(ctx);
+        const { width, height } = photoCanvas;
         applyCanvasRotation(ctx, width, height);
     }
 
@@ -101,18 +142,55 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         overlayCtx.restore();
     }
 
-    function renderBrush() {
-        const visible = Boolean(kind && brushPosition && !overlay.hidden);
-        brushLayer.hidden = !visible;
-        if (!visible) return;
-        const rect = overlay.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const layoutWidth = parseFloat(overlay.style.width) || overlay.offsetWidth;
-        const diameter = brushSize * layoutWidth / rect.width;
-        brushOutline.style.width = `${diameter}px`;
-        brushOutline.style.height = `${diameter}px`;
-        brushOutline.style.left = `${brushPosition.x * 100}%`;
-        brushOutline.style.top = `${brushPosition.y * 100}%`;
+    function renderBrush(imageRect) {
+        const rect = kind && !subjectMode && brushPosition && !overlay.hidden ?
+            imageRect ?? overlay.getBoundingClientRect() : null;
+        const { x, y } = brushPosition ?? {};
+        brushOutline.hidden = !rect?.width || !rect.height || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+        if (brushOutline.hidden) {
+            maskView.style.removeProperty('--region-brush-cutout');
+            return;
+        }
+
+        const view = viewport.getBoundingClientRect();
+        const left = x - view.left - viewport.clientLeft;
+        const top = y - view.top - viewport.clientTop;
+        brushOutline.style.width = `${brushSize}px`;
+        brushOutline.style.height = `${brushSize}px`;
+        brushOutline.style.left = `${left}px`;
+        brushOutline.style.top = `${top}px`;
+
+        if (kind === 'accessory') {
+            const radius = brushSize / 2;
+            maskView.style.setProperty('--region-brush-cutout',
+                `radial-gradient(circle at ${left}px ${top}px, transparent ${radius}px, #000 ${radius}px)`);
+        }
+        brushOutline.hidden = false;
+    }
+
+    function syncMaskPlacement() {
+        if (kind === 'accessory') {
+            const rect = maskAnchor.getBoundingClientRect();
+            const view = viewport.getBoundingClientRect();
+            overlay.style.left = `${rect.left - view.left - viewport.clientLeft}px`;
+            overlay.style.top = `${rect.top - view.top - viewport.clientTop}px`;
+            overlay.style.width = `${rect.width}px`;
+            overlay.style.height = `${rect.height}px`;
+        }
+        renderBrush();
+    }
+
+    function followSlideTransition() {
+        placementFrame = undefined;
+        if (kind !== 'accessory') return;
+        syncMaskPlacement();
+        if (els.sliderTrack.getAnimations().length) placementFrame = requestAnimationFrame(followSlideTransition);
+    }
+
+    function scheduleSlidePlacement() {
+        if (kind === 'accessory' && placementFrame === undefined) {
+            placementFrame = requestAnimationFrame(followSlideTransition);
+        }
     }
 
     function showBrushSize() {
@@ -125,7 +203,7 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
             const top = Math.max(rect.top, view.top);
             const bottom = Math.min(rect.bottom, view.bottom);
             if (right <= left || bottom <= top) return;
-            brushPosition = { x: ((left + right) / 2 - rect.left) / rect.width, y: ((top + bottom) / 2 - rect.top) / rect.height };
+            brushPosition = { x: (left + right) / 2, y: (top + bottom) / 2 };
         }
         renderBrush();
     }
@@ -133,11 +211,11 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     function sizeView() {
         if (!kind) return;
         const scale = Math.min(canvas.offsetWidth / canvas.width, canvas.offsetHeight / canvas.height);
-        for (const layer of [photo, overlay, brushLayer]) {
+        for (const layer of [photo, kind === 'accessory' ? maskAnchor : overlay]) {
             layer.style.width = `${canvas.width * scale}px`;
             layer.style.height = `${canvas.height * scale}px`;
         }
-        renderBrush();
+        syncMaskPlacement();
     }
 
     function redrawView() {
@@ -148,8 +226,9 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
             photo.width = canvas.width;
             photo.height = canvas.height;
             photoCtx.save();
-            applyRegionTransform(photoCtx);
-            photoCtx.drawImage(fillPreview.filledCanvas, 0, 0);
+            if (kind === 'background') applyPreviewPlacement(photoCtx);
+            else applyRegionTransform(photoCtx);
+            photoCtx.drawImage(fillPreview.canvas, 0, 0);
             photoCtx.restore();
         }
         sizeView();
@@ -161,8 +240,9 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         photo.hidden = !visible || !fillPreview;
         overlay.hidden = !visible || Boolean(fillPreview);
         renderBrush();
-        updateUndoButton();
-        fillPreviewButton.hidden = !visible || kind !== 'accessory';
+        updateHistoryButtons();
+        fillPreviewButton.hidden = !visible;
+        subjectButton.hidden = subjectRemoveButton.hidden = !visible || kind !== 'background' || !canSelectIllustrationSubject();
         fillPreviewButton.setAttribute('aria-pressed', String(Boolean(fillPreview)));
         canvas.parentElement.classList.toggle('region-editing', visible);
         canvas.parentElement.classList.toggle('region-fill-preview', visible && Boolean(fillPreview));
@@ -174,12 +254,15 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
 
     function close() {
         if (stroke && overlay.hasPointerCapture(stroke.id)) overlay.releasePointerCapture(stroke.id);
+        if (placementFrame !== undefined) cancelAnimationFrame(placementFrame);
+        placementFrame = undefined;
         stroke = null;
         touches.clear();
         hideTouchLoupe();
         fillPreview = null;
         brushPosition = null;
         kind = null;
+        setSubjectMode(null);
         setVisibility(false);
     }
 
@@ -200,9 +283,14 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
             committedHistories.clear();
             source = state.sourceCanvasSafe;
         }
-        for (const button of editButtons) {
-            button.disabled = !source || !canEditOnTab(button.dataset.editRegion);
+        if (openingBackground && (openingBackground.source !== source || openingBackground.tab !== app.dataset.tab)) {
+            openingBackground = null;
         }
+        for (const button of editButtons) {
+            button.disabled = !source || !canEditOnTab(button.dataset.editRegion) ||
+                Boolean(button === backgroundButton && openingBackground);
+        }
+        backgroundButton.textContent = openingBackground ? '배경 분석 중' : backgroundButtonLabel;
         if (kind && (!canEditOnTab(kind) || canvas !== activeCanvas())) close();
     }
 
@@ -213,22 +301,56 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         close();
         kind = nextKind;
         canvas = activeCanvas();
-        canvas.parentElement.append(photo, overlay, brushLayer);
+        if (kind === 'accessory') {
+            canvas.parentElement.append(photo, maskAnchor);
+            maskView.append(overlay);
+        } else {
+            overlay.style.left = '';
+            overlay.style.top = '';
+            canvas.parentElement.append(photo, overlay);
+        }
         if (!drafts.has(kind)) {
-            drafts.set(kind, createDraftCanvas(source, getEditedRegion(kind) ?? automaticRegion()));
+            const saved = getEditedRegion(kind);
+            const draft = createDraftCanvas(source, saved ?? automaticRegion());
+            if (subjectSelections.has(saved)) subjectSelections.add(draft);
+            drafts.set(kind, draft);
         }
         setMode(true);
         setVisibility(true);
         redrawView();
         showBrushSize();
+        scheduleSlidePlacement();
+    }
+
+    async function openWithBackgroundDetection(button) {
+        const nextKind = button.dataset.editRegion;
+        sync();
+        if (nextKind !== 'background') {
+            openingBackground = null;
+            open(nextKind);
+            return;
+        }
+        if (!source || openingBackground?.source === source) return;
+        const pending = kind !== nextKind && !drafts.has(nextKind) &&
+            !getEditedRegion(nextKind) && prepareIllustrationBackground();
+        if (!pending) return open(nextKind);
+
+        const request = { source, tab: app.dataset.tab };
+        openingBackground = request;
+        sync();
+        await pending;
+        if (openingBackground !== request) return;
+        openingBackground = null;
+        sync();
+        if (source === request.source && app.dataset.tab === request.tab) open(nextKind);
     }
 
     function showBrushAt(event) {
         const rect = overlay.getBoundingClientRect();
         const x = (event.clientX - rect.left) / rect.width;
         const y = (event.clientY - rect.top) / rect.height;
-        brushPosition = { x, y };
-        renderBrush();
+        brushPosition = { x: event.clientX, y: event.clientY };
+        renderBrush(rect);
         const position = { x, y, scale: overlay.width / rect.width };
         if (event.pointerType === 'touch') {
             showTouchLoupe(canvas, {
@@ -257,19 +379,27 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         return alpha;
     }
 
-    function updateUndoButton() {
-        undo.disabled = !histories.get(kind)?.length;
+    function updateHistoryButtons() {
+        const history = histories.get(kind);
+        undo.disabled = !history?.undo.length;
+        redo.disabled = !history?.redo.length;
+    }
+
+    function snapshotDraft(draft) {
+        return { alpha: canvasAlpha(draft), hasSubjectSelection: subjectSelections.has(draft) };
     }
 
     function recordChange(before) {
         const draft = drafts.get(kind);
         const after = canvasAlpha(draft);
-        if (!after.some((alpha, index) => alpha !== before[index])) return;
-        const history = histories.get(kind) ?? [];
-        if (history.length >= MAX_REGION_UNDO) history.shift();
-        history.push(before);
+        if (before.hasSubjectSelection === subjectSelections.has(draft) &&
+            !after.some((alpha, index) => alpha !== before.alpha[index])) return;
+        const history = histories.get(kind) ?? { undo: [], redo: [] };
+        if (history.undo.length >= MAX_REGION_UNDO) history.undo.shift();
+        history.undo.push(before);
+        history.redo.length = 0;
         histories.set(kind, history);
-        updateUndoButton();
+        updateHistoryButtons();
         onDraftChange(kind);
     }
 
@@ -281,7 +411,7 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
 
     function paint(from, to) {
         const draft = drafts.get(kind);
-        stroke.before ??= canvasAlpha(draft);
+        stroke.before ??= snapshotDraft(draft);
         const ctx = draft.getContext('2d');
         const radius = brushSize * to.scale / 2;
         ctx.save();
@@ -300,9 +430,72 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         redrawMask();
     }
 
+    function replaceDraft(region, subjectAction) {
+        const current = drafts.get(kind);
+        const before = snapshotDraft(current);
+        const next = createDraftCanvas(source, region);
+        if (subjectAction) {
+            subjectSelections.add(next);
+            const ctx = next.getContext('2d');
+            // The overlay stores background, so removing a subject adds its silhouette to the overlay.
+            if (subjectAction === 'remove') {
+                ctx.globalCompositeOperation = 'source-out';
+                ctx.fillStyle = MASK_PREVIEW_COLOR;
+                ctx.fillRect(0, 0, next.width, next.height);
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.drawImage(current, 0, 0);
+            } else if (before.hasSubjectSelection) {
+                ctx.globalCompositeOperation = 'destination-in';
+                ctx.drawImage(current, 0, 0);
+                ctx.globalCompositeOperation = 'source-over';
+            }
+        }
+        drafts.set(kind, next);
+        redrawDraft();
+        recordChange(before);
+    }
+
+    async function pickSubject(event, action) {
+        if (subjectRequest) return;
+        const rect = overlay.getBoundingClientRect();
+        const position = point({
+            x: (event.clientX - rect.left) / rect.width,
+            y: (event.clientY - rect.top) / rect.height,
+            scale: 1
+        });
+        const photo = source;
+        if (position.x < 0 || position.y < 0 || position.x >= photo.width || position.y >= photo.height) return;
+        if (action === 'remove') {
+            const ctx = drafts.get(kind).getContext('2d');
+            const alpha = ctx.getImageData(Math.floor(position.x), Math.floor(position.y), 1, 1).data[3];
+            if (alpha >= 128) return showSubjectStatus('현재 남아 있는 피사체를 선택하세요.');
+        }
+        const request = {};
+        subjectRequest = request;
+        apply.disabled = true;
+        showSubjectStatus('피사체를 찾는 중…');
+        let region;
+        try {
+            region = await detectIllustrationSubject(photo, { x: position.x / photo.width, y: position.y / photo.height });
+        } catch (error) {
+            console.warn('피사체 지정 실패', error);
+        }
+        if (subjectRequest !== request || source !== state.sourceCanvasSafe) return;
+        subjectRequest = null;
+        apply.disabled = false;
+        if (!region) return showSubjectStatus('피사체를 찾지 못했습니다. 다른 지점을 누르세요.');
+        replaceDraft(region, action);
+        showSubjectStatus();
+    }
+
     overlay.addEventListener('pointerdown', (event) => {
         if (!kind || event.button !== 0) return;
         event.stopPropagation();
+        if (subjectMode) {
+            event.preventDefault();
+            pickSubject(event, subjectMode);
+            return;
+        }
         if (event.pointerType === 'touch') {
             touches.add(event.pointerId);
             if (touches.size > 1) {
@@ -322,7 +515,7 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         if (mouseOrPen) paint(start, start);
     });
     overlay.addEventListener('pointermove', (event) => {
-        if (!kind || touches.size > 1) return;
+        if (!kind || subjectMode || touches.size > 1) return;
         const position = showBrushAt(event);
         if (stroke?.id !== event.pointerId) return;
         const next = point(position);
@@ -332,7 +525,7 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         stroke.previous = next;
     });
     overlay.addEventListener('pointerenter', (event) => {
-        if (kind && event.pointerType !== 'touch') showBrushAt(event);
+        if (kind && !subjectMode && event.pointerType !== 'touch') showBrushAt(event);
     });
     overlay.addEventListener('pointerleave', (event) => {
         if (!stroke && event.pointerType !== 'touch') {
@@ -372,24 +565,56 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
 
     function commitDraft(targetKind) {
         if (source !== state.sourceCanvasSafe || !drafts.has(targetKind)) return;
-        const region = (targetKind === kind ? fillPreview : null) ?? readDraftRegion(targetKind);
+        const region = (targetKind === kind ? fillPreview?.region : null) ?? readDraftRegion(targetKind);
+        if (subjectSelections.has(drafts.get(targetKind))) subjectSelections.add(region);
         saveEditedRegion(source, targetKind, region);
-        committedHistories.set(targetKind, [...(histories.get(targetKind) ?? [])]);
+        const history = histories.get(targetKind);
+        if (history) committedHistories.set(targetKind, { undo: [...history.undo], redo: [...history.redo] });
+        else committedHistories.delete(targetKind);
     }
 
-    function setFillPreview(region) {
-        fillPreview = region;
+    function createPreview() {
+        const region = readDraftRegion();
+        if (kind === 'accessory') return { region, canvas: createFilledAccessoryPhoto(source, region) };
+
+        const canvas = buildFilteredSourceCanvas();
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        applyCanvasRotation(ctx, canvas.width, canvas.height);
+        ctx.drawImage(createDraftCanvas(source, region), 0, 0);
+        ctx.restore();
+        return { region, canvas };
+    }
+
+    function redrawDraft() {
+        if (fillPreview) {
+            fillPreview = createPreview();
+            redrawView();
+        } else redrawMask();
+    }
+
+    function setFillPreview(preview) {
+        fillPreview = preview;
         setVisibility(true);
         redrawView();
-        if (!region) showBrushSize();
+        if (!preview) showBrushSize();
     }
 
     fillPreviewButton.addEventListener('click', () => {
-        if (kind !== 'accessory' || source !== state.sourceCanvasSafe) return;
+        if (!kind || source !== state.sourceCanvasSafe || subjectRequest) return;
         if (fillPreview) return setFillPreview(null);
-        const region = readDraftRegion();
-        createFilledAccessoryPhoto(source, region);
-        setFillPreview(region);
+        setSubjectMode(null);
+        setFillPreview(createPreview());
+    });
+
+    subjectButton.addEventListener('click', () => {
+        if (fillPreview) setFillPreview(null);
+        if (kind === 'background') setSubjectMode(subjectMode === 'add' ? null : 'add');
+    });
+    subjectRemoveButton.addEventListener('click', () => {
+        if (fillPreview) setFillPreview(null);
+        if (kind === 'background') setSubjectMode(subjectMode === 'remove' ? null : 'remove');
     });
 
     add.addEventListener('click', () => {
@@ -402,33 +627,38 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     });
     document.getElementById('regionEditorAuto').addEventListener('click', () => {
         if (!kind) return;
-        const before = canvasAlpha(drafts.get(kind));
-        drafts.set(kind, createDraftCanvas(source, automaticRegion()));
-        if (fillPreview) setFillPreview(null);
-        else redrawMask();
-        recordChange(before);
+        setSubjectMode(null);
+        replaceDraft(automaticRegion());
     });
-    undo.addEventListener('click', () => {
+    function restoreHistory(from, to) {
         const history = histories.get(kind);
-        const before = history?.pop();
+        const before = history?.[from].pop();
         if (!before) return;
+        setSubjectMode(subjectMode);
         const draft = drafts.get(kind);
+        history[to].push(snapshotDraft(draft));
+        if (before.hasSubjectSelection) subjectSelections.add(draft);
+        else subjectSelections.delete(draft);
         const ctx = draft.getContext('2d');
         const pixels = ctx.createImageData(draft.width, draft.height);
-        writeMaskPreviewPixels(pixels, before);
+        writeMaskPreviewPixels(pixels, before.alpha);
         ctx.putImageData(pixels, 0, 0);
-        if (fillPreview) setFillPreview(null);
-        else redrawMask();
-        updateUndoButton();
+        redrawDraft();
+        updateHistoryButtons();
         onDraftChange(kind);
-    });
+    }
+
+    undo.addEventListener('click', () => restoreHistory('undo', 'redo'));
+    redo.addEventListener('click', () => restoreHistory('redo', 'undo'));
     document.getElementById('regionEditorCancel').addEventListener('click', () => {
         drafts.delete(kind);
-        histories.set(kind, [...(committedHistories.get(kind) ?? [])]);
+        const committed = committedHistories.get(kind);
+        if (committed) histories.set(kind, { undo: [...committed.undo], redo: [...committed.redo] });
+        else histories.delete(kind);
         close();
     });
 
-    document.getElementById('regionEditorApply').addEventListener('click', () => {
+    apply.addEventListener('click', () => {
         if (!kind || source !== state.sourceCanvasSafe) return close();
         const appliedKind = kind;
         commitDraft(kind);
@@ -438,16 +668,18 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     });
 
     for (const button of editButtons) {
-        button.addEventListener('click', () => open(button.dataset.editRegion));
+        button.addEventListener('click', () => openWithBackgroundDetection(button));
     }
     const sizeObserver = new ResizeObserver(sizeView);
     const canvasObserver = new MutationObserver(redrawView);
-    const zoomObserver = new MutationObserver(renderBrush);
+    const zoomObserver = new MutationObserver(syncMaskPlacement);
     for (const target of Object.values(canvases)) {
         sizeObserver.observe(target);
         canvasObserver.observe(target, { attributeFilter: ['width', 'height'] });
         zoomObserver.observe(target.parentElement, { attributeFilter: ['style'] });
     }
+    zoomObserver.observe(els.sliderTrack, { attributeFilter: ['style'] });
+    els.sliderTrack.addEventListener('transitionrun', scheduleSlidePlacement);
     new MutationObserver(sync).observe(app, { attributeFilter: ['data-tab'] });
     return { sync, commitDraft };
 }
