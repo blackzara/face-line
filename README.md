@@ -90,6 +90,16 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 - 각인 미리보기와 SVG 저장이 같은 각인 데이터를 사용하도록 연결하고, 도장의 화면 배율을 저장 크기와 분리했습니다.
 - 파비콘을 추가하고 Node.js 서버의 앱 진입 경로를 정리했습니다.
 
+## 라이선스
+
+페이스라인 자체 소프트웨어에는 [PolyForm Noncommercial License 1.0.0](LICENSE)이 적용됩니다.
+
+- **무료 이용**은 개인 학습, 취미 등 라이선스가 허용하는 비상업적 목적에 가능합니다.
+- **상업적 이용**은 라이선스가 허용하는 범위를 넘어 페이스라인 앱이나 코드를 사용할 경우 별도 허가가 필요합니다.
+- **PNG·SVG 결과물** 자체의 사용이나 판매에는 페이스라인이 별도 제한을 두지 않습니다. 원본 사진이나 이미지의 저작권과 이용 조건은 해당 자료의 권리 관계에 따릅니다.
+
+외부 모델과 라이브러리에는 각 구성요소의 라이선스가 적용됩니다. [MagicTouch 고지](public/ai/magic-touch-NOTICE.txt) · [MagicTouch Apache 2.0 원문](public/ai/magic-touch-LICENSE.txt) · [MediaPipe 라이선스](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE) · [heic2any 라이선스](https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md)
+
 ## 소스 구성
 
 | 위치 | 역할 |
@@ -104,7 +114,5 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 | [public/js/ui](public/js/ui/) | 영역 편집, 레이어, 슬라이더, 미리보기와 화면 조작 |
 | [public/js/exporter.js](public/js/exporter.js) · [paper-export.js](public/js/engines/paper-export.js) | PNG·SVG 생성, 용지 배치와 인쇄 |
 | [public/ai](public/ai/) · [public/dist](public/dist/) | MediaPipe 모델과 실행 파일, HEIC 변환기 |
-
-피사체 분리에 쓰는 MagicTouch 모델의 출처와 사용 조건은 [모델 안내](public/ai/magic-touch-NOTICE.txt)와 [Apache 2.0 라이선스](public/ai/magic-touch-LICENSE.txt)를 참고하세요.
 
 정적 배포 시 `public/` 내부의 상대 경로를 유지합니다. 로컬 사진 폴더와 설치된 의존성은 저장소에서 제외합니다.
