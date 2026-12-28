@@ -2,7 +2,7 @@ node_modules/
 /package.json
 /package-lock.json
 /server.js
-/images/
+/test images/
 .env
 .env.*
 *.log
