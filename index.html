@@ -1,0 +1,4 @@
+---
+layout: none
+---
+{% capture faceline %}{% include_relative public/faceline.html %}{% endcapture %}{{ faceline | replace_first: '<head>', '<head><base href="./public/">' }}
