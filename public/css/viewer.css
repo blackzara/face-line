@@ -502,7 +502,8 @@ canvas {
     justify-self: end;
 }
 
-.region-editor h2 {
+.region-editor h2,
+.coloring-history-label {
     margin: 0;
     font-size: 0.85rem;
 }

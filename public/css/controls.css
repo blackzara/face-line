@@ -335,15 +335,17 @@ input[type="range"] {
     box-shadow: 0 0 0 2px #bfdbfe;
 }
 
-.coloring-palette,
 .coloring-swatches {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
 }
 
 .coloring-palette {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    justify-content: stretch;
     margin-bottom: 8px;
 }
 
@@ -351,6 +353,10 @@ input[type="range"] {
     display: flex;
     flex: 0 0 auto;
     gap: 4px;
+}
+
+.coloring-history-label {
+    white-space: nowrap;
 }
 
 .coloring-history-btn {
@@ -508,18 +514,39 @@ input[type="range"] {
     color: var(--muted);
 }
 
-.coloring-palette > span {
+.coloring-color-controls,
+.coloring-color-picker,
+.coloring-color-presets {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.coloring-color-controls,
+.coloring-color-presets {
+    flex-wrap: wrap;
+}
+
+.coloring-color-picker span,
+.coloring-color-presets span {
     font-size: 12px;
     font-weight: 700;
     color: #334155;
 }
 
-.coloring-palette > #coloringColorHex {
+#coloringColorHex {
     color: #475569;
 }
 
-.coloring-swatches {
-    gap: 6px;
+@media (max-width: 800px) {
+    .coloring-color-controls {
+        display: contents;
+    }
+
+    .coloring-color-presets {
+        grid-column: 1 / -1;
+    }
 }
 
 .coloring-swatch {

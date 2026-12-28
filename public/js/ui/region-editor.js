@@ -628,7 +628,11 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     document.getElementById('regionEditorAuto').addEventListener('click', () => {
         if (!kind) return;
         setSubjectMode(null);
-        replaceDraft(automaticRegion());
+        drafts.set(kind, createDraftCanvas(source, automaticRegion()));
+        histories.delete(kind);
+        redrawDraft();
+        updateHistoryButtons();
+        onDraftChange(kind);
     });
     function restoreHistory(from, to) {
         const history = histories.get(kind);
