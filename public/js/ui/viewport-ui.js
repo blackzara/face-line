@@ -194,8 +194,36 @@ function moveStampLayerDrag(clientX, clientY) {
     return true;
 }
 
+function fitMobileImageViewport() {
+    const { appContainer: app, sliderViewport: viewport } = els;
+    const mobileLayout = window.matchMedia('(max-width: 640px), (pointer: coarse) and (max-width: 1024px)');
+    let frame;
+    function updateBudget() {
+        frame = null;
+        if (!mobileLayout.matches) {
+            viewport.style.removeProperty('--mobile-image-budget');
+            return;
+        }
+        const bodyStyle = getComputedStyle(document.body);
+        const bodyPadding = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
+        const controlsHeight = app.getBoundingClientRect().height - viewport.clientHeight + bodyPadding;
+        const screenHeight = window.visualViewport?.scale === 1 ? window.visualViewport.height : window.innerHeight;
+        const budget = Math.max(120, Math.floor(screenHeight - controlsHeight));
+        viewport.style.setProperty('--mobile-image-budget', `${budget}px`);
+    }
+    function scheduleBudget() {
+        if (frame == null) frame = requestAnimationFrame(updateBudget);
+    }
+    new ResizeObserver(scheduleBudget).observe(app);
+    window.addEventListener('resize', scheduleBudget);
+    window.visualViewport?.addEventListener('resize', scheduleBudget);
+    scheduleBudget();
+}
+
 export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
+    fitMobileImageViewport();
     const applyManualDimensionInput = (changedAxis) => {
+        if (!state.sourceCanvasSafe && state.currentSlide !== 4) return;
         const unit = SIZE_UNITS[state.sizeUnitIdx];
         const inp = changedAxis === 'w' ? els.dimWInput : els.dimHInput;
         const targetPx = unitStrToPx(inp.value, unit);
@@ -269,6 +297,10 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
         });
 
         els.zoomPctText.addEventListener('blur', () => {
+            if (!state.sourceCanvasSafe) {
+                updateZoomBadge();
+                return;
+            }
             const rawNum = parseInt(els.zoomPctText.value.replace(/[^0-9]/g, ''), 10);
             if (!isNaN(rawNum) && rawNum > 0) {
                 if (state.currentSlide === 4) {
@@ -294,7 +326,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     }
 
     els.sliderViewport.addEventListener('wheel', (e) => {
-        if (!e.deltaY) return;
+        if (!state.sourceCanvasSafe || !e.deltaY) return;
         e.preventDefault();
         e.stopPropagation();
         const zf = e.deltaY < 0 ? 1.18 : 1 / 1.18;
@@ -417,6 +449,10 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
             isDragging = false;
             isTouchPanning = false;
             draggingStampLayer = null;
+            if (!state.sourceCanvasSafe) {
+                pinchStartDist = 0;
+                return;
+            }
             const t1 = e.touches[0], t2 = e.touches[1];
             pinchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
             pinchMidX = (t1.clientX + t2.clientX) * 0.5;
@@ -448,7 +484,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     }, { passive: false, capture: true });
 
     els.sliderViewport.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && pinchStartDist > 0) {
+        if (state.sourceCanvasSafe && e.touches.length === 2 && pinchStartDist > 0) {
             const t1 = e.touches[0], t2 = e.touches[1];
             const ratio = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) / pinchStartDist;
             if (state.currentSlide === 4) {

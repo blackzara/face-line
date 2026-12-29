@@ -6,6 +6,7 @@ import { getVisibleAccessoryMask } from './face-accessory.js';
 
 export const getImageStampLayer = () => state.stampLayers.find((l) => l.type === 'image') || null;
 export const getActiveStampLayer = () => state.stampLayers.find((l) => l.id === state.activeStampLayerId) || null;
+export const hasStandaloneStamp = () => state.stampLayers.some((layer) => layer.type !== 'image');
 
 export function ensureImageStampLayer() {
     let imgLayer = getImageStampLayer();

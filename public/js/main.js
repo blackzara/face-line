@@ -6,7 +6,7 @@ import { createControlCard, renderSingleBoxSlider } from './ui/slider-factory.js
 import { initAI, runAiDetection } from './engines/ai-engine.js';
 import { clearAiOptimizations, isAiOptimized, recordManualSetting, setAiOptimization } from './engines/optimization.js';
 import { scheduleProcessImage, hasPendingSketch, deferScheduledImageProcessing, pauseSketchPreparation, prepareSketchWhileIdle, syncPendingSketchIfNeeded, processImage, renderEngravePreview, scheduleEngravePreview, syncPendingEngravePreview } from './engines/sketch-engine.js';
-import { ensureImageStampLayer, renderStampPreview } from './engines/stamp-engine.js';
+import { ensureImageStampLayer, hasStandaloneStamp, renderStampPreview } from './engines/stamp-engine.js';
 import { clearAllOverlays, endErase, syncEraserSizeByTab, updateEraserSize, undoErase } from './engines/eraser-engine.js';
 import { initViewportEvents, resetCanvasZoom, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
 import { renderStampLayerRows, initStampUIEvents } from './ui/stamp-ui.js';
@@ -23,6 +23,25 @@ const faceAccessoryLabel = document.getElementById('faceAccessoryLabel');
 const regionEditorPanel = document.getElementById('regionEditor');
 const coloringRefreshBtn = document.getElementById('coloringRefreshBtn');
 const previewStatus = document.getElementById('previewStatus');
+const photoControlGroups = document.querySelectorAll('[data-photo-controls]');
+const adjustmentTools = document.querySelector('.adjustment-tools');
+const coloringToolPicker = document.getElementById('coloringToolPicker');
+const inkColorPalette = document.getElementById('inkColorPalette');
+
+function syncImageControlAvailability() {
+    const hasPhoto = Boolean(state.sourceCanvasSafe);
+    const isStamp = state.currentTab === 'stamp';
+    const hasContent = hasPhoto || (isStamp && hasStandaloneStamp());
+    els.appContainer.dataset.hasPhoto = String(hasPhoto);
+    for (const group of photoControlGroups) group.disabled = !hasPhoto;
+    adjustmentTools.inert = !hasPhoto;
+    coloringToolPicker.inert = !hasPhoto;
+    inkColorPalette.disabled = !hasPhoto && !isStamp;
+    els.aiOptimize.disabled = els.reset.disabled = coloringRefreshBtn.disabled = !hasPhoto;
+    els.unitToggleBtn.disabled = els.dimWInput.disabled = els.dimHInput.disabled = !hasContent;
+    els.zoomPctText.disabled = !hasPhoto;
+    syncExportButtons();
+}
 
 function syncBackgroundCheckboxAvailability() {
     const editing = !regionEditorPanel.hidden;
@@ -226,7 +245,6 @@ function goToSlide(idx) {
 
     els.appContainer.dataset.tab = tabCfg.id;
     syncAiButton();
-    syncExportButtons();
     els.appContainer.dataset.showParts = String(tabCfg.showAdjustList);
     const hideEraser = !tabCfg.showEraser || ((tabCfg.id === 'stamp' || tabCfg.id === 'coloring') && !state.sourceCanvasSafe);
     els.appContainer.dataset.showEraser = String(!hideEraser);
@@ -244,6 +262,7 @@ function goToSlide(idx) {
     if (tabCfg.showAdjustList) refreshPartDots();
     if (deferPreview) renderDynamicControlSliders();
     renderStampLayerRows();
+    syncImageControlAvailability();
     syncEraserSizeByTab();
 
     syncPartToggles();
@@ -628,6 +647,7 @@ regionEditor.sync();
 // 하위 UI 모듈 이벤트 연결 및 초기 실행
 initViewportEvents({ onGoToSlide: goToSlide, onRenderStampRows: renderStampLayerRows });
 initStampUIEvents();
+els.stampLayerList.addEventListener('faceline:stamp-layers-changed', syncImageControlAvailability);
 initExportEvents();
 initColoringPalette((tool) => {
     const enableEraser = tool === 'eraser' && Boolean(state.sourceCanvasSafe);

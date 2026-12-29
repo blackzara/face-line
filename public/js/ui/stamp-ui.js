@@ -86,9 +86,14 @@ export function renderStampLayerRows() {
     els.stampLayerList.textContent = '';
 
     state.stampLayers.forEach((layer, idx) => {
-        const isSelected = (layer.id === state.activeStampLayerId);
+        const unavailable = layer.type === 'image' && !state.sourceCanvasSafe;
+        const isSelected = !unavailable && layer.id === state.activeStampLayerId;
         const row = document.createElement('div');
         row.className = 'stamp-layer-row' + (isSelected ? ' selected' : '');
+        if (unavailable) {
+            row.inert = true;
+            row.setAttribute('aria-disabled', 'true');
+        }
 
         row.addEventListener('click', (e) => {
             if (e.target.closest('input, select, button, label')) return;
@@ -286,6 +291,7 @@ export function renderStampLayerRows() {
         }
         els.stampLayerList.appendChild(row);
     });
+    els.stampLayerList.dispatchEvent(new Event('faceline:stamp-layers-changed'));
 }
 
 export function initStampUIEvents() {

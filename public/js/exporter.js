@@ -1,6 +1,6 @@
 import { state, isColoringPreview } from './core/state.js';
 import { els } from './core/dom.js';
-import { createStampExportCanvas } from './engines/stamp-engine.js';
+import { createStampExportCanvas, hasStandaloneStamp } from './engines/stamp-engine.js';
 import { getForegroundMaskWithFallback, prepareIllustrationBackground } from './engines/illustration-background.js';
 import { processImage, syncPendingSketchIfNeeded, syncPendingEngravePreview } from './engines/sketch-engine.js';
 import { DEFAULT_PAPER_IMAGE_SCALE, encodePaperPng, fitImageOnPage, getPaperSize, makePaperCanvas } from './engines/paper-export.js';
@@ -16,7 +16,7 @@ function triggerDownload(url, filename) {
 }
 
 function canSaveStampAlone() {
-    return state.currentSlide === 4 && state.stampLayers.some((l) => l.type !== 'image');
+    return state.currentSlide === 4 && hasStandaloneStamp();
 }
 
 function getSvgPhysicalAttrs(wPx, hPx) {
@@ -113,6 +113,8 @@ const PNG_NAMES = {
 };
 
 export function syncExportButtons() {
+    const hasContent = Boolean(state.sourceCanvasSafe) || canSaveStampAlone();
+    els.saveResult.disabled = els.printResult.disabled = !hasContent;
     if (state.currentTab === 'engrave') {
         els.saveResult.removeAttribute('aria-haspopup');
         els.saveResult.removeAttribute('aria-controls');

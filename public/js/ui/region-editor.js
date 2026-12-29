@@ -81,7 +81,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     const touches = new Set();
     const drafts = new Map();
     const histories = new Map();
-    const committedHistories = new Map();
     const subjectSelections = new WeakSet();
 
     function setMode(next) {
@@ -280,7 +279,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
             close();
             drafts.clear();
             histories.clear();
-            committedHistories.clear();
             source = state.sourceCanvasSafe;
         }
         if (openingBackground && (openingBackground.source !== source || openingBackground.tab !== app.dataset.tab)) {
@@ -568,9 +566,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         const region = (targetKind === kind ? fillPreview?.region : null) ?? readDraftRegion(targetKind);
         if (subjectSelections.has(drafts.get(targetKind))) subjectSelections.add(region);
         saveEditedRegion(source, targetKind, region);
-        const history = histories.get(targetKind);
-        if (history) committedHistories.set(targetKind, { undo: [...history.undo], redo: [...history.redo] });
-        else committedHistories.delete(targetKind);
     }
 
     function createPreview() {
@@ -654,21 +649,18 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
 
     undo.addEventListener('click', () => restoreHistory('undo', 'redo'));
     redo.addEventListener('click', () => restoreHistory('redo', 'undo'));
-    document.getElementById('regionEditorCancel').addEventListener('click', () => {
-        drafts.delete(kind);
-        const committed = committedHistories.get(kind);
-        if (committed) histories.set(kind, { undo: [...committed.undo], redo: [...committed.redo] });
-        else histories.delete(kind);
+    document.getElementById('regionEditorClose').addEventListener('click', () => {
+        histories.delete(kind);
         close();
     });
 
     apply.addEventListener('click', () => {
         if (!kind || source !== state.sourceCanvasSafe) return close();
-        const appliedKind = kind;
+        finishStroke();
         commitDraft(kind);
-        drafts.delete(kind);
-        close();
-        onApply(appliedKind);
+        histories.delete(kind);
+        updateHistoryButtons();
+        onApply(kind);
     });
 
     for (const button of editButtons) {

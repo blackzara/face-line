@@ -131,7 +131,7 @@ const SKETCH_NATIVE_SLIDERS = [
  */
 export const ENGRAVE_SLIDER = {
     key: 'svgThresh',
-    label: '[각인용 SVG] 선 추출 기준',
+    label: '[각인] 선 추출 기준',
     min: 80,
     max: 240,
     step: 5,
