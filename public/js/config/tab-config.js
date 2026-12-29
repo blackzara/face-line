@@ -6,7 +6,7 @@
 export const TAB_CONFIG = {
     photo:    { idx: 0, id: 'photo',    label: '사진',       showAdjustList: true,  showEraser: false },
     sketch:   { idx: 1, id: 'sketch',   label: '스케치',     showAdjustList: true,  showEraser: false },
-    coloring: { idx: 2, id: 'coloring', label: '색칠 도안',   showAdjustList: false, showEraser: true  },
+    coloring: { idx: 2, id: 'coloring', label: '색칠',       showAdjustList: false, showEraser: true  },
     engrave:  { idx: 3, id: 'engrave',  label: '각인',       showAdjustList: true,  showEraser: true  },
     stamp:    { idx: 4, id: 'stamp',    label: '도장',       showAdjustList: false, showEraser: true  }
 };

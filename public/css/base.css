@@ -6,6 +6,7 @@
     --border: #e2e8f0;
     --accent: #2563eb;
     --button-hover-bg: #f1f5f9;
+    --button-pressed-bg: #dbeafe;
     --control-disabled-bg: #f1f5f9;
 }
 
@@ -39,14 +40,9 @@ body {
     margin-bottom: 10px;
 }
 
-.bottom-bar {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+.export-panel {
+    padding-block: 8px;
+    margin-bottom: 0;
 }
 
 .paper-options {
@@ -188,12 +184,6 @@ body {
     width: auto;
 }
 
-.photo-crop-actions .btn:active {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
-}
-
 .export-dialog h2 {
     margin-bottom: 12px;
     font-size: 1rem;
@@ -301,6 +291,20 @@ body {
         outline: 3px solid var(--button-hover-bg);
         outline-offset: 2px;
     }
+}
+
+:is(button, summary, input[type="color"], .file-upload-btn, .part-chip, .control-chip-card, .stamp-layer-row,
+    .photo-action-buttons .bg-remove-chip:has(.region-trigger), .png-save-row):active:not(:disabled):not(:where(
+    .disabled, [aria-disabled="true"],
+    .bg-remove-chip:has(.region-trigger:disabled), .region-trigger, .png-save-row > button,
+    .swatch-btn, .coloring-swatch, .dot, .mini-dot, .control-label
+)) {
+    background-color: var(--button-pressed-bg);
+}
+
+:is(.swatch-btn, .coloring-swatch, .dot, .mini-dot):active:not(:disabled) {
+    outline: 3px solid var(--button-pressed-bg);
+    outline-offset: 2px;
 }
 
 @media (max-width: 540px) {

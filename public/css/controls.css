@@ -254,10 +254,6 @@
     user-select: none;
 }
 
-.step-tri-btn:active:not(:disabled) {
-    background: #dbeafe;
-}
-
 input[type="range"] {
     flex: 1;
     min-width: 0;
@@ -307,7 +303,7 @@ input[type="range"] {
 }
 
 .container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls
-    :is(#inkColorPalette, #eraserSection, #svgThreshBox, .adjustment-tools, #svgSection, .bottom-bar) {
+    :is(#inkColorPalette, #eraserSection, #svgThreshBox, .adjustment-tools, #svgSection) {
     margin: 0;
     padding: 12px;
     border: 0;
@@ -643,11 +639,12 @@ input[type="color"] {
     color: #1e293b;
 }
 
-.stamp-border-main {
+.stamp-border-main,
+.stamp-text-main {
     flex-wrap: wrap;
 }
 
-.stamp-border-actions {
+.stamp-layer-actions {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -668,6 +665,17 @@ input[type="color"] {
 
 .stamp-layer-check input {
     margin: 0;
+}
+
+.stamp-layer-row[aria-disabled="true"] .stamp-layer-check {
+    color: inherit;
+    cursor: default;
+}
+
+.stamp-layer-check input,
+.stamp-del-btn {
+    width: 14px;
+    height: 14px;
 }
 
 .stamp-sub-slider {
@@ -692,15 +700,28 @@ input[type="color"] {
 }
 
 .stamp-del-btn {
-    padding: 3px 7px;
-    border-radius: 5px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 3px;
     border: none;
     background: #ef4444;
     color: #ffffff;
-    font-size: 0.75rem;
+    font-size: 0.65rem;
     font-weight: 700;
+    line-height: 1;
     cursor: pointer;
     flex-shrink: 0;
+}
+
+.stamp-del-btn:active {
+    color: #b91c1c;
+}
+
+@media (hover: hover) {
+    .stamp-del-btn:hover {
+        color: #b91c1c;
+    }
 }
 
 .stamp-select {

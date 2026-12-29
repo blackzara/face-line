@@ -14,7 +14,13 @@ let pinchMidX = 0, pinchMidY = 0;
 let dragStartX = 0, dragDeltaX = 0, isDragging = false;
 
 function getStampZoomLayer() {
-    return state.eraserMode ? null : getActiveStampLayer();
+    const layer = getActiveStampLayer();
+    return state.eraserMode || layer?.type === 'text' ? null : layer;
+}
+
+export function canZoomViewport() {
+    return Boolean(state.sourceCanvasSafe) ||
+        (state.currentTab === 'stamp' && state.stampLayers.some((layer) => layer.type === 'border'));
 }
 
 function isColoringBrushActive() {
@@ -180,15 +186,18 @@ function tryStartStampLayerDrag(clientX, clientY) {
 }
 
 function moveStampLayerDrag(clientX, clientY) {
-    if (!draggingStampLayer || !els.stampCanvas) return false;
+    const layer = draggingStampLayer;
+    if (!layer || !els.stampCanvas) return false;
     const rect = els.stampCanvas.getBoundingClientRect();
     const viewScale = Math.min(rect.width / els.stampCanvas.width, rect.height / els.stampCanvas.height);
     const ds = viewScale > 0 ? 1 / (viewScale * state.zoomScale) : 1;
-    const dx = (clientX - stampDragStartX) * ds;
-    const dy = (clientY - stampDragStartY) * ds;
+    const horizontalOnly = layer.type === 'text' && layer.textDir === 'vertical' && layer.textCurve === 'curved';
+    const nextX = layer._origOffX + (clientX - stampDragStartX) * ds;
+    const nextY = layer._origOffY + (horizontalOnly ? 0 : (clientY - stampDragStartY) * ds);
 
-    draggingStampLayer.offX = (draggingStampLayer._origOffX || 0) + dx;
-    draggingStampLayer.offY = (draggingStampLayer._origOffY || 0) + dy;
+    if (layer.offX === nextX && layer.offY === nextY) return true;
+    layer.offX = nextX;
+    layer.offY = nextY;
 
     renderStampPreview(updateDimensionDisplay);
     return true;
@@ -297,7 +306,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
         });
 
         els.zoomPctText.addEventListener('blur', () => {
-            if (!state.sourceCanvasSafe) {
+            if (!canZoomViewport()) {
                 updateZoomBadge();
                 return;
             }
@@ -326,7 +335,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     }
 
     els.sliderViewport.addEventListener('wheel', (e) => {
-        if (!state.sourceCanvasSafe || !e.deltaY) return;
+        if (!canZoomViewport() || !e.deltaY) return;
         e.preventDefault();
         e.stopPropagation();
         const zf = e.deltaY < 0 ? 1.18 : 1 / 1.18;
@@ -449,7 +458,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
             isDragging = false;
             isTouchPanning = false;
             draggingStampLayer = null;
-            if (!state.sourceCanvasSafe) {
+            if (!canZoomViewport()) {
                 pinchStartDist = 0;
                 return;
             }
@@ -484,7 +493,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     }, { passive: false, capture: true });
 
     els.sliderViewport.addEventListener('touchmove', (e) => {
-        if (state.sourceCanvasSafe && e.touches.length === 2 && pinchStartDist > 0) {
+        if (e.touches.length === 2 && pinchStartDist > 0 && canZoomViewport()) {
             const t1 = e.touches[0], t2 = e.touches[1];
             const ratio = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) / pinchStartDist;
             if (state.currentSlide === 4) {

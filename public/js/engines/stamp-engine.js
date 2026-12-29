@@ -5,7 +5,10 @@ import { isAiOptimized, optimizeStampInk } from './optimization.js';
 import { getVisibleAccessoryMask } from './face-accessory.js';
 
 export const getImageStampLayer = () => state.stampLayers.find((l) => l.type === 'image') || null;
-export const getActiveStampLayer = () => state.stampLayers.find((l) => l.id === state.activeStampLayerId) || null;
+export function getActiveStampLayer() {
+    const layer = state.stampLayers.find((item) => item.id === state.activeStampLayerId);
+    return layer?.type === 'image' && !state.sourceCanvasSafe ? null : layer ?? null;
+}
 export const hasStandaloneStamp = () => state.stampLayers.some((layer) => layer.type !== 'image');
 
 export function ensureImageStampLayer() {
@@ -112,7 +115,7 @@ export function buildStampPath(ctx, shape, cx, cy, rx, ry, inset) {
     }
 }
 
-function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFamily, maxArcAngle) {
+function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFamily, maxArcAngle, verticalAnchor) {
     const chars = Array.from(txt);
     if (!chars.length) return;
     const limitAngle = maxArcAngle || (Math.PI * 1.45);
@@ -124,7 +127,8 @@ function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFa
     const avgR = Math.max(20, (rx + ry) * 0.5);
 
     if (totalArcLen / avgR > limitAngle) {
-        useFont = Math.max(10, Math.floor(useFont * (limitAngle / (totalArcLen / avgR))));
+        const fitFont = useFont * (limitAngle / (totalArcLen / avgR));
+        useFont = Math.max(10, verticalAnchor ? fitFont : Math.floor(fitFont));
         ctx.font = '900 ' + useFont + 'px ' + fontFamily;
         charWidths = chars.map((ch) => Math.max(useFont * 0.65, ctx.measureText(ch).width * 1.06));
         totalArcLen = charWidths.reduce((a, b) => a + b, 0);
@@ -134,22 +138,26 @@ function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFa
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    let centerAngle = Math.PI / 2, clockwise = false;
-    if (textPos === 'top') { centerAngle = -Math.PI / 2; clockwise = true; }
-    else if (textPos === 'left') { centerAngle = Math.PI; clockwise = false; }
-    else if (textPos === 'right') { centerAngle = 0; clockwise = true; }
+    const clockwise = textPos === 'top';
+    const centerAngle = clockwise ? -Math.PI / 2 : Math.PI / 2;
 
     let accAngle = -totalAngle / 2;
     chars.forEach((ch, idx) => {
         const stepAngle = (charWidths[idx] / Math.max(1, totalArcLen)) * totalAngle;
         const midOffset = accAngle + stepAngle / 2;
         accAngle += stepAngle;
-        const theta = clockwise ? (centerAngle + midOffset) : (centerAngle - midOffset);
-        const rot = (textPos === 'bottom' || textPos === 'left') ? (theta - Math.PI / 2) : (theta + Math.PI / 2);
-
         ctx.save();
-        ctx.translate(cx + rx * Math.cos(theta), cy + ry * Math.sin(theta));
-        ctx.rotate(rot);
+        if (verticalAnchor) {
+            // Keep the center of the arc at the drag position while the bend eases across the center.
+            const { x, y, bend } = verticalAnchor;
+            ctx.translate(x + rx * bend * (Math.cos(midOffset) - 1), y + ry * Math.sin(midOffset));
+            ctx.rotate(Math.PI / 2 + bend * midOffset);
+            if (bend < 0) ctx.scale(-1, -1);
+        } else {
+            const theta = clockwise ? centerAngle + midOffset : centerAngle - midOffset;
+            ctx.translate(cx + rx * Math.cos(theta), cy + ry * Math.sin(theta));
+            ctx.rotate(theta + (clockwise ? Math.PI / 2 : -Math.PI / 2));
+        }
         ctx.fillText(ch, 0, 0);
         ctx.restore();
     });
@@ -386,34 +394,33 @@ function drawStamp(canvas) {
             const isVert = (tLayer.textDir === 'vertical');
             const layerFont = tLayer.fontFamily || STAMP_FONTS[0].value;
 
-            let nearestDir = isVert ? (tx < cx ? 'left' : 'right') : (ty < cy ? 'top' : 'bottom');
-            let nearestGeom = outerG;
-            let minEdgeDist = Infinity;
-
-            borderLayers.forEach((bLayer) => {
-                const g = getLayerGeom(bLayer);
-                const candidateEdges = isVert
-                    ? [{ dir: 'left', x: g.cx - g.rx, y: g.cy }, { dir: 'right', x: g.cx + g.rx, y: g.cy }]
-                    : [{ dir: 'top', x: g.cx, y: g.cy - g.ry }, { dir: 'bottom', x: g.cx, y: g.cy + g.ry }];
-                candidateEdges.forEach((ed) => {
-                    const d = Math.hypot(tx - ed.x, ty - ed.y);
-                    if (d < minEdgeDist) {
-                        minEdgeDist = d;
-                        nearestDir = ed.dir;
-                        nearestGeom = g;
-                    }
-                });
-            });
-
             const normDist = Math.hypot((tx - outerG.cx) / Math.max(1, outerG.rx), (ty - outerG.cy) / Math.max(1, outerG.ry));
             ctx.fillStyle = (useWhiteInk && normDist <= 1.0) ? '#ffffff' : activeColor;
 
             if (tLayer.textCurve === 'curved') {
+                let nearestDir = ty < cy ? 'top' : 'bottom';
+                let nearestGeom = outerG;
+                let minEdgeDist = Infinity;
+                if (!isVert) {
+                    for (const border of borderLayers) {
+                        const geom = getLayerGeom(border);
+                        for (const [dir, y] of [['top', geom.cy - geom.ry], ['bottom', geom.cy + geom.ry]]) {
+                            const distance = Math.hypot(tx - geom.cx, ty - y);
+                            if (distance < minEdgeDist) {
+                                minEdgeDist = distance;
+                                nearestDir = dir;
+                                nearestGeom = geom;
+                            }
+                        }
+                    }
+                }
                 const dx = tx - nearestGeom.cx, dy = ty - nearestGeom.cy;
                 const aspect = nearestGeom.ry / Math.max(1, nearestGeom.rx);
                 const effRx = Math.max(24, Math.hypot(dx, dy / Math.max(0.2, aspect)));
                 const effRy = Math.max(24, effRx * aspect);
-                drawCurvedStampText(ctx, txt, nearestDir, nearestGeom.cx, nearestGeom.cy, effRx, effRy, fSize, layerFont, Math.PI * 1.35);
+                const verticalAnchor = isVert ? { x: tx, y: ty, bend: dx / Math.hypot(dx, fSize * 2) } : null;
+                drawCurvedStampText(ctx, txt, nearestDir, nearestGeom.cx, nearestGeom.cy,
+                    effRx, effRy, fSize, layerFont, Math.PI * 1.35, verticalAnchor);
             } else {
                 ctx.font = '900 ' + fSize + 'px ' + layerFont;
                 if (isVert) {

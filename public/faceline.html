@@ -31,19 +31,17 @@
              ========================================== -->
         <div class="panel">
             <div class="slide-header">
-                <div class="upload-left">
-                    <label class="file-upload-btn disabled" id="fileUploadLabel">
-                        <span id="fileUploadText">AI 로딩중...</span>
-                        <input type="file" id="imageInput" accept="image/*" disabled />
-                    </label>
-                </div>
                 <div class="slide-tabs">
                     <button type="button" class="slide-tab active" data-tab="photo" data-idx="0">사진</button>
                     <button type="button" class="slide-tab" data-tab="sketch" data-idx="1">스케치</button>
-                    <button type="button" class="slide-tab" data-tab="coloring" data-idx="2">색칠 도안</button>
+                    <button type="button" class="slide-tab" data-tab="coloring" data-idx="2">색칠</button>
                     <button type="button" class="slide-tab" data-tab="engrave" data-idx="3">각인</button>
                     <button type="button" class="slide-tab" data-tab="stamp" data-idx="4">도장</button>
                 </div>
+                <label class="file-upload-btn disabled" id="fileUploadLabel">
+                    <span id="fileUploadText">AI 로딩중...</span>
+                    <input type="file" id="imageInput" accept="image/*" disabled />
+                </label>
             </div>
 
             <div class="slider-viewport" id="sliderViewport">
@@ -77,36 +75,8 @@
                 </div>
             </div>
 
-            <section class="region-editor" id="regionEditor" aria-labelledby="regionEditorTitle" hidden>
-                <div class="region-editor-header">
-                    <h2 id="regionEditorTitle">영역편집</h2>
-                    <div class="coloring-history" role="group" aria-label="영역 편집 기록">
-                        <button type="button" class="coloring-history-btn" id="regionEditorAuto" title="초기화" aria-label="초기화">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyResetIcon"/></svg>
-                        </button>
-                        <button type="button" class="coloring-history-btn" id="regionEditorUndo" title="되돌리기" aria-label="되돌리기" disabled>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyUndoIcon"/></svg>
-                        </button>
-                        <button type="button" class="coloring-history-btn" id="regionEditorRedo" title="다시 실행" aria-label="다시 실행" disabled>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyRedoIcon"/></svg>
-                        </button>
-                    </div>
-                    <button type="button" id="regionEditorFillPreview" aria-pressed="false" hidden>미리보기</button>
-                </div>
-                <p class="region-editor-status" id="regionEditorSubjectStatus" role="status" hidden></p>
-                <div class="region-editor-tools">
-                    <div id="regionEditorBrushControl"></div>
-                    <button type="button" id="regionEditorSubject" aria-pressed="false" hidden>피사체 지정</button>
-                    <button type="button" id="regionEditorSubjectRemove" aria-pressed="false" hidden>피사체 제외</button>
-                    <button type="button" id="regionEditorAdd" aria-pressed="true">영역 추가</button>
-                    <button type="button" id="regionEditorRemove" aria-pressed="false">영역 제외</button>
-                    <button type="button" id="regionEditorApply">적용</button>
-                    <button type="button" id="regionEditorClose">닫기</button>
-                </div>
-            </section>
-
             <div class="slide-dots-row">
-                <div class="zoom-status-box">
+                <div class="canvas-actions">
                     <div class="photo-action-buttons">
                         <div class="bg-remove-chip" id="bgRemoveLabel">
                             <input type="checkbox" id="bgRemoveChk" aria-label="배경 숨기기" disabled />
@@ -119,29 +89,60 @@
                     </div>
                     <button type="button" class="btn" id="coloringRefreshBtn" hidden>새 윤곽 적용</button>
                     <button type="button" class="btn" id="resetBtn">기본값</button>
-                    <button type="button" class="btn unit-toggle-btn" id="unitToggleBtn" title="단위 전환 (px → mm → cm)">px</button>
-                    <div class="dim-box" id="dimBox">
-                        <input type="text" class="dim-input" id="dimWInput" maxlength="4" value="0" aria-label="가로 크기" />
-                        <span>×</span>
-                        <input type="text" class="dim-input" id="dimHInput" maxlength="4" value="0" aria-label="세로 크기" />
-                    </div>
-                    <!-- 기존 <span class="zoom-badge" id="zoomPctText">100%</span> 를 아래로 교체 -->
-                    <input type="text" class="zoom-badge" id="zoomPctText" maxlength="6" value="100%" aria-label="배율 입력" />
                 </div>
-                <div class="slide-dots">
-                    <button type="button" class="dot active" data-tab="photo" data-idx="0"></button>
-                    <button type="button" class="dot" data-tab="sketch" data-idx="1" aria-label="스케치"></button>
-                    <button type="button" class="dot" data-tab="coloring" data-idx="2" aria-label="색칠 도안"></button>
-                    <button type="button" class="dot" data-tab="engrave" data-idx="3" aria-label="각인"></button>
-                    <button type="button" class="dot" data-tab="stamp" data-idx="4"></button>
+                <div class="image-dimensions-row" role="group" aria-label="탭 전환, 이미지 크기와 배율">
+                    <div class="slide-dots">
+                        <button type="button" class="dot active" data-tab="photo" data-idx="0" aria-label="사진"></button>
+                        <button type="button" class="dot" data-tab="sketch" data-idx="1" aria-label="스케치"></button>
+                        <button type="button" class="dot" data-tab="coloring" data-idx="2" aria-label="색칠"></button>
+                        <button type="button" class="dot" data-tab="engrave" data-idx="3" aria-label="각인"></button>
+                        <button type="button" class="dot" data-tab="stamp" data-idx="4" aria-label="도장"></button>
+                    </div>
+                    <div class="image-dimensions-values">
+                        <button type="button" class="btn unit-toggle-btn" id="unitToggleBtn" title="단위 전환 (px → mm → cm)">px</button>
+                        <div class="dim-box" id="dimBox">
+                            <input type="text" class="dim-input" id="dimWInput" maxlength="4" value="0" aria-label="가로 크기" />
+                            <span>×</span>
+                            <input type="text" class="dim-input" id="dimHInput" maxlength="4" value="0" aria-label="세로 크기" />
+                        </div>
+                        <input type="text" class="zoom-badge" id="zoomPctText" maxlength="6" value="100%" aria-label="배율 입력" />
+                    </div>
                 </div>
             </div>
         </div>
 
+        <section class="panel region-editor" id="regionEditor" aria-labelledby="regionEditorTitle" hidden>
+            <div class="region-editor-header">
+                <h2 id="regionEditorTitle">영역편집</h2>
+                <div class="coloring-history" role="group" aria-label="영역 편집 기록">
+                    <button type="button" class="coloring-history-btn" id="regionEditorAuto" title="초기화" aria-label="초기화">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyResetIcon"/></svg>
+                    </button>
+                    <button type="button" class="coloring-history-btn" id="regionEditorUndo" title="되돌리기" aria-label="되돌리기" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyUndoIcon"/></svg>
+                    </button>
+                    <button type="button" class="coloring-history-btn" id="regionEditorRedo" title="다시 실행" aria-label="다시 실행" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyRedoIcon"/></svg>
+                    </button>
+                </div>
+                <button type="button" id="regionEditorFillPreview" aria-pressed="false" hidden>미리보기</button>
+            </div>
+            <p class="region-editor-status" id="regionEditorSubjectStatus" role="status" hidden></p>
+            <div class="region-editor-tools">
+                <div id="regionEditorBrushControl"></div>
+                <button type="button" id="regionEditorSubject" aria-pressed="false" hidden>피사체 지정</button>
+                <button type="button" id="regionEditorSubjectRemove" aria-pressed="false" hidden>피사체 제외</button>
+                <button type="button" id="regionEditorAdd" aria-pressed="true">영역 추가</button>
+                <button type="button" id="regionEditorRemove" aria-pressed="false">영역 제외</button>
+                <button type="button" id="regionEditorApply">적용</button>
+                <button type="button" id="regionEditorClose">닫기</button>
+            </div>
+        </section>
+
         <!-- ==========================================
              2. 하단 패널: 보정 목록, 동적 제어 슬라이더, 도장/지우개, 내보내기
              ========================================== -->
-        <div class="panel editor-controls" style="margin-bottom:0;">
+        <div class="panel editor-controls">
             
             <fieldset id="coloringPalette" class="coloring-palette svg-color-box" aria-labelledby="coloringPaletteLabel" data-photo-controls disabled>
                 <h2 class="coloring-history-label">그리기 도구</h2>
@@ -327,65 +328,65 @@
                 <div class="stamp-layer-list" id="stampLayerList"></div>
             </section>
 
-            <!-- ⑤ 하단 액션 및 내보내기 버튼 바 -->
-            <div class="bottom-bar">
-                <div class="download-bar">
-                    <button type="button" class="btn" id="saveResult" aria-haspopup="dialog" aria-controls="pngSaveDialog">저장</button>
-                    <button type="button" class="btn" id="printResult" aria-haspopup="dialog" aria-controls="printSettingsDialog">프린트</button>
-                </div>
-                <dialog class="export-dialog" id="pngSaveDialog" aria-labelledby="pngSaveTitle">
-                    <h2 id="pngSaveTitle">PNG 저장</h2>
-                    <form method="dialog">
-                        <div class="png-save-row">
-                            <input type="checkbox" name="transparent" aria-label="투명 배경" />
-                            <button type="submit" class="btn" autofocus>(투명배경) PNG 저장</button>
-                        </div>
-                        <button type="button" class="btn" value="cancel">취소</button>
-                    </form>
-                </dialog>
-                <dialog class="export-dialog" id="stampSaveDialog" aria-labelledby="stampSaveTitle">
-                    <h2 id="stampSaveTitle">도장 저장</h2>
-                    <form method="dialog">
-                        <div class="png-save-row">
-                            <input type="checkbox" name="transparent" aria-label="투명 배경" />
-                            <button type="submit" class="btn" value="png" autofocus>(투명배경) PNG 저장</button>
-                        </div>
-                        <button type="submit" class="btn" value="svg">SVG 저장</button>
-                        <button type="submit" class="btn" value="cancel">취소</button>
-                    </form>
-                </dialog>
-                <dialog class="export-dialog" id="printSettingsDialog" aria-labelledby="printSettingsTitle">
-                    <h2 id="printSettingsTitle">프린트 설정</h2>
-                    <form method="dialog">
-                        <div class="paper-options">
-                            <label><span>용지</span>
-                                <select id="exportPaper" autofocus>
-                                    <option value="original">원본 크기</option>
-                                    <option value="a4">A4</option>
-                                    <option value="a3">A3</option>
-                                    <option value="a5">A5</option>
-                                    <option value="letter">Letter</option>
-                                </select>
-                            </label>
-                            <label><span>방향</span>
-                                <select id="exportOrientation" disabled>
-                                    <option value="auto">자동</option>
-                                    <option value="portrait">세로</option>
-                                    <option value="landscape">가로</option>
-                                </select>
-                            </label>
-                            <label><span>이미지 크기</span>
-                                <span class="paper-image-scale">
-                                    <input id="exportImageScale" type="number" min="1" max="100" step="1" value="90" inputmode="numeric" disabled /> %
-                                </span>
-                            </label>
-                        </div>
-                        <button type="button" class="btn" value="cancel">취소</button>
-                        <button type="submit" class="btn">확인</button>
-                    </form>
-                </dialog>
-            </div>
         </div>
+
+        <section class="panel export-panel" aria-label="저장과 인쇄">
+            <div class="download-bar">
+                <button type="button" class="btn" id="saveResult" aria-haspopup="dialog" aria-controls="pngSaveDialog">저장</button>
+                <button type="button" class="btn" id="printResult" aria-haspopup="dialog" aria-controls="printSettingsDialog">프린트</button>
+            </div>
+            <dialog class="export-dialog" id="pngSaveDialog" aria-labelledby="pngSaveTitle">
+                <h2 id="pngSaveTitle">PNG 저장</h2>
+                <form method="dialog">
+                    <div class="png-save-row">
+                        <input type="checkbox" name="transparent" aria-label="투명 배경" />
+                        <button type="submit" class="btn" autofocus>(투명배경) PNG 저장</button>
+                    </div>
+                    <button type="button" class="btn" value="cancel">취소</button>
+                </form>
+            </dialog>
+            <dialog class="export-dialog" id="stampSaveDialog" aria-labelledby="stampSaveTitle">
+                <h2 id="stampSaveTitle">도장 저장</h2>
+                <form method="dialog">
+                    <div class="png-save-row">
+                        <input type="checkbox" name="transparent" aria-label="투명 배경" />
+                        <button type="submit" class="btn" value="png" autofocus>(투명배경) PNG 저장</button>
+                    </div>
+                    <button type="submit" class="btn" value="svg">SVG 저장</button>
+                    <button type="submit" class="btn" value="cancel">취소</button>
+                </form>
+            </dialog>
+            <dialog class="export-dialog" id="printSettingsDialog" aria-labelledby="printSettingsTitle">
+                <h2 id="printSettingsTitle">프린트 설정</h2>
+                <form method="dialog">
+                    <div class="paper-options">
+                        <label><span>용지</span>
+                            <select id="exportPaper" autofocus>
+                                <option value="original">원본 크기</option>
+                                <option value="a4">A4</option>
+                                <option value="a3">A3</option>
+                                <option value="a5">A5</option>
+                                <option value="letter">Letter</option>
+                            </select>
+                        </label>
+                        <label><span>방향</span>
+                            <select id="exportOrientation" disabled>
+                                <option value="auto">자동</option>
+                                <option value="portrait">세로</option>
+                                <option value="landscape">가로</option>
+                            </select>
+                        </label>
+                        <label><span>이미지 크기</span>
+                            <span class="paper-image-scale">
+                                <input id="exportImageScale" type="number" min="1" max="100" step="1" value="90" inputmode="numeric" disabled /> %
+                            </span>
+                        </label>
+                    </div>
+                    <button type="button" class="btn" value="cancel">취소</button>
+                    <button type="submit" class="btn">확인</button>
+                </form>
+            </dialog>
+        </section>
     </div>
 
     <dialog class="photo-crop-dialog" id="photoCropDialog" aria-labelledby="photoCropTitle" aria-describedby="photoCropHint">

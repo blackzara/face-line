@@ -56,7 +56,10 @@ function createMicroSliderRow(labelTxt, min, max, val, unit, disabled, onChangeV
 }
 
 export function selectStampLayer(layerId) {
-    if (layerId !== null && !state.stampLayers.some((l) => l.id === layerId)) return;
+    if (layerId !== null) {
+        const layer = state.stampLayers.find((item) => item.id === layerId);
+        if (!layer || (layer.type === 'image' && !state.sourceCanvasSafe)) return;
+    }
     state.activeStampLayerId = layerId;
     renderStampLayerRows();
     renderStampPreview(updateDimensionDisplay);
@@ -91,12 +94,11 @@ export function renderStampLayerRows() {
         const row = document.createElement('div');
         row.className = 'stamp-layer-row' + (isSelected ? ' selected' : '');
         if (unavailable) {
-            row.inert = true;
             row.setAttribute('aria-disabled', 'true');
         }
 
         row.addEventListener('click', (e) => {
-            if (e.target.closest('input, select, button, label')) return;
+            if (unavailable || e.target.closest('input, select, button, label')) return;
             selectStampLayer(state.activeStampLayerId === layer.id ? null : layer.id);
         });
 
@@ -104,6 +106,7 @@ export function renderStampLayerRows() {
         mainLine.className = 'stamp-layer-main';
 
         const { label: lockLabel, checkbox: lockChk } = createLayerCheckbox('고정', layer.locked);
+        lockChk.disabled = unavailable;
 
         lockChk.addEventListener('change', () => {
             layer.locked = lockChk.checked;
@@ -115,14 +118,15 @@ export function renderStampLayerRows() {
 
         if (layer.type === 'image') {
             const titleSpan = document.createElement('span');
-            Object.assign(titleSpan.style, { whiteSpace: 'nowrap', fontSize: '0.8rem', color: isSelected ? '#1d4ed8' : '#1e293b', flex: '1' });
-            titleSpan.textContent = `${idx + 1}. 이미지`;
+            const titleColor = unavailable ? 'var(--muted)' : isSelected ? '#1d4ed8' : '#1e293b';
+            Object.assign(titleSpan.style, { whiteSpace: 'nowrap', fontSize: '0.8rem', color: titleColor, flex: '1' });
+            titleSpan.textContent = unavailable ? `${idx + 1}. 이미지 (사진 없음)` : `${idx + 1}. 이미지`;
 
             const centerBtn = document.createElement('button');
             centerBtn.type = 'button';
             centerBtn.className = 'stamp-center-btn';
             centerBtn.textContent = '중앙';
-            centerBtn.disabled = Boolean(layer.locked);
+            centerBtn.disabled = unavailable || Boolean(layer.locked);
             centerBtn.title = '배율은 유지하고 위치만 정중앙으로 이동';
             centerBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -137,7 +141,7 @@ export function renderStampLayerRows() {
             mainLine.append(titleSpan, centerBtn, lockLabel);
             row.appendChild(mainLine);
 
-            row.appendChild(createMicroSliderRow('크기', 10, 10000, layer.scalePct || 100, '%', Boolean(layer.locked), (v) => {
+            row.appendChild(createMicroSliderRow('크기', 10, 10000, layer.scalePct || 100, '%', centerBtn.disabled, (v) => {
                 layer.scalePct = v;
                 renderStampPreview(updateDimensionDisplay);
                 updateZoomBadge();
@@ -186,17 +190,8 @@ export function renderStampLayerRows() {
                 dirSel.appendChild(opt);
             });
 
-            const curveSel = document.createElement('select');
-            curveSel.className = 'stamp-select';
-            curveSel.disabled = Boolean(layer.locked);
-            Object.assign(curveSel.style, { padding: '3px 4px', fontSize: '0.75rem' });
-            [['straight', '반듯하게'], ['curved', '굴곡']].forEach(([v, label]) => {
-                const opt = document.createElement('option');
-                opt.value = v;
-                opt.textContent = label;
-                if (layer.textCurve === v) opt.selected = true;
-                curveSel.appendChild(opt);
-            });
+            const { label: curveLabel, checkbox: curveChk } = createLayerCheckbox('굴곡', layer.textCurve === 'curved');
+            curveChk.disabled = Boolean(layer.locked);
 
             const txtInp = document.createElement('input');
             txtInp.type = 'text';
@@ -209,11 +204,18 @@ export function renderStampLayerRows() {
 
             fontSel.addEventListener('change', () => { layer.fontFamily = fontSel.value; renderStampPreview(updateDimensionDisplay); });
             dirSel.addEventListener('change', () => { layer.textDir = dirSel.value; renderStampPreview(updateDimensionDisplay); });
-            curveSel.addEventListener('change', () => { layer.textCurve = curveSel.value; renderStampPreview(updateDimensionDisplay); });
+            curveChk.addEventListener('change', () => {
+                layer.textCurve = curveChk.checked ? 'curved' : 'straight';
+                renderStampPreview(updateDimensionDisplay);
+            });
             txtInp.addEventListener('input', () => { layer.text = txtInp.value; renderStampPreview(updateDimensionDisplay); });
             txtInp.addEventListener('focus', () => { if (state.activeStampLayerId !== layer.id) selectStampLayer(layer.id); });
 
-            mainLine.append(titleSpan, fontSel, dirSel, curveSel, txtInp, lockLabel, delBtn);
+            const actions = document.createElement('div');
+            actions.className = 'stamp-layer-actions';
+            actions.append(curveLabel, lockLabel, delBtn);
+            mainLine.classList.add('stamp-text-main');
+            mainLine.append(titleSpan, fontSel, dirSel, txtInp, actions);
             row.appendChild(mainLine);
 
             row.appendChild(createMicroSliderRow('크기', 8, 120, layer.fontPt || 24, 'pt', Boolean(layer.locked), (v) => {
@@ -271,7 +273,7 @@ export function renderStampLayerRows() {
             });
 
             const actions = document.createElement('div');
-            actions.className = 'stamp-border-actions';
+            actions.className = 'stamp-layer-actions';
             actions.append(transparentLabel, lockLabel, delBtn);
             mainLine.classList.add('stamp-border-main');
             mainLine.append(titleSpan, thickLabel, thickVal, thickRng, actions);

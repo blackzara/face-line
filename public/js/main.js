@@ -8,7 +8,7 @@ import { clearAiOptimizations, isAiOptimized, recordManualSetting, setAiOptimiza
 import { scheduleProcessImage, hasPendingSketch, deferScheduledImageProcessing, pauseSketchPreparation, prepareSketchWhileIdle, syncPendingSketchIfNeeded, processImage, renderEngravePreview, scheduleEngravePreview, syncPendingEngravePreview } from './engines/sketch-engine.js';
 import { ensureImageStampLayer, hasStandaloneStamp, renderStampPreview } from './engines/stamp-engine.js';
 import { clearAllOverlays, endErase, syncEraserSizeByTab, updateEraserSize, undoErase } from './engines/eraser-engine.js';
-import { initViewportEvents, resetCanvasZoom, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
+import { canZoomViewport, initViewportEvents, resetCanvasZoom, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
 import { renderStampLayerRows, initStampUIEvents } from './ui/stamp-ui.js';
 import { initExportEvents, syncExportButtons } from './exporter.js';
 import { getVisibleAccessoryMask, hasFaceAccessoryCandidate } from './engines/face-accessory.js';
@@ -39,7 +39,9 @@ function syncImageControlAvailability() {
     inkColorPalette.disabled = !hasPhoto && !isStamp;
     els.aiOptimize.disabled = els.reset.disabled = coloringRefreshBtn.disabled = !hasPhoto;
     els.unitToggleBtn.disabled = els.dimWInput.disabled = els.dimHInput.disabled = !hasContent;
-    els.zoomPctText.disabled = !hasPhoto;
+    const canZoom = canZoomViewport();
+    els.zoomPctText.disabled = !canZoom;
+    if (!canZoom && state.zoomScale !== 1) resetCanvasZoom();
     syncExportButtons();
 }
 

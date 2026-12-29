@@ -265,9 +265,8 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         setVisibility(false);
     }
 
-    function canEditOnTab(targetKind) {
-        const tab = app.dataset.tab;
-        return Boolean(canvases[tab]) && (targetKind === 'background' || tab === 'photo' || tab === 'sketch');
+    function canEditOnTab() {
+        return ['photo', 'sketch', 'engrave'].includes(app.dataset.tab);
     }
 
     function activeCanvas() {
@@ -285,16 +284,16 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
             openingBackground = null;
         }
         for (const button of editButtons) {
-            button.disabled = !source || !canEditOnTab(button.dataset.editRegion) ||
+            button.disabled = !source || !canEditOnTab() ||
                 Boolean(button === backgroundButton && openingBackground);
         }
         backgroundButton.textContent = openingBackground ? '배경 분석 중' : backgroundButtonLabel;
-        if (kind && (!canEditOnTab(kind) || canvas !== activeCanvas())) close();
+        if (kind && (!canEditOnTab() || canvas !== activeCanvas())) close();
     }
 
     function open(nextKind) {
         sync();
-        if (!source || !canEditOnTab(nextKind)) return;
+        if (!source || !canEditOnTab()) return;
         if (kind === nextKind) return close();
         close();
         kind = nextKind;

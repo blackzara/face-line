@@ -7,6 +7,18 @@
     display: none;
 }
 
+.container:is([data-tab="coloring"], [data-tab="stamp"]) .photo-action-buttons {
+    display: none;
+}
+
+.container:has(#bgRemoveLabel .region-trigger[aria-expanded="true"]) :is(.adjustment-tools, #svgThreshBox) {
+    display: none;
+}
+
+.container:is([data-tab="photo"], [data-tab="sketch"]):has(#bgRemoveLabel .region-trigger[aria-expanded="true"]) .editor-controls {
+    display: none;
+}
+
 /* 3. 각인용 SVG / 도장 공통 색상 팔레트 */
 .container:not([data-tab="engrave"]):not([data-tab="stamp"]) #inkColorPalette {
     display: none;
