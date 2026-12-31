@@ -129,3 +129,26 @@ software under these terms.
 
 **Use** means anything you do with the software requiring one
 of your licenses.
+
+---
+
+## Face-line Third-Party Notices
+
+### Models and libraries
+
+- Google MediaPipe Tasks Vision (JavaScript and WebAssembly runtime), Apache-2.0. [License](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE)
+- Google Face Landmarker and Selfie Multiclass Segmenter, Apache-2.0. [Face Landmarker](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) · [Selfie Multiclass Segmenter](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass)
+- Google MagicTouch, Apache-2.0. [Notice](public/ai/magic-touch-NOTICE.txt) · [License text](public/ai/magic-touch-LICENSE.txt)
+- heic2any (browser HEIC/HEIF conversion). The wrapper is released under MIT. Bundled libheif and libde265 code is subject to LGPL terms. The upstream project has an open issue about bundle redistribution. [heic2any license](https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md) · [libheif license](https://github.com/strukturag/libheif/blob/master/COPYING) · [libde265 license](https://github.com/strukturag/libde265/blob/master/COPYING) · [Upstream issue](https://github.com/alexcorvi/heic2any/issues/59)
+
+### Web3Forms
+
+Face-line submits contact form entries through Web3Forms, a hosted contact
+form API operated by Web3Creative. The service is governed by the provider's
+terms and policies below. The PolyForm license above applies to Face-line
+software.
+
+- [Web3Forms Terms and Conditions](https://web3forms.com/terms)
+- [Web3Forms Acceptable Use Policy](https://web3forms.com/acceptable-use)
+- [Web3Forms Privacy Policy](https://web3forms.com/privacy)
+- [Web3Forms Data Processing Agreement](https://web3forms.com/dpa), where applicable

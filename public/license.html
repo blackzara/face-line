@@ -19,6 +19,32 @@
             color: #1d4ed8;
         }
 
+        .license-navigation,
+        .license-languages {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .license-navigation {
+            justify-content: space-between;
+        }
+
+        .license-languages button {
+            padding: 2px 5px;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: var(--muted);
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .license-languages button[aria-pressed="true"] {
+            color: #1d4ed8;
+            text-decoration: underline;
+        }
+
         .license-page h1 {
             margin: 16px 0 8px;
             font-size: clamp(1.35rem, 4vw, 1.8rem);
@@ -39,12 +65,76 @@
             padding-inline-start: 12px;
             border-inline-start: 2px solid var(--border);
         }
+
+        .license-footer {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 20px;
+        }
     </style>
 </head>
 <body>
     <main class="panel license-page">
-        <a href="faceline.html">← 페이스라인으로 돌아가기</a>
-        <article lang="en">
+        <nav class="license-navigation">
+            <a href="faceline.html" lang="en">back</a>
+            <div class="license-languages" role="group" aria-label="Language" lang="en">
+                <button type="button" data-language="ko" lang="ko" aria-label="한국어" aria-pressed="true">ko</button>
+                <span aria-hidden="true">|</span>
+                <button type="button" data-language="en" aria-label="English" aria-pressed="false">en</button>
+            </div>
+        </nav>
+        <article lang="ko">
+            <h1>PolyForm 비상업 라이선스 1.0.0</h1>
+            <p>이 한국어 번역은 참고용입니다. 라이선스 원문은 <strong>en</strong>에서 확인할 수 있습니다.</p>
+            <p><a href="https://polyformproject.org/licenses/noncommercial/1.0.0">https://polyformproject.org/licenses/noncommercial/1.0.0</a></p>
+            <h2 id="ko-acceptance">동의</h2>
+            <p>이 약관에 따른 라이선스를 받으려면 이 약관을 귀하의 모든 라이선스에 적용되는 엄격한 의무이자 조건으로 받아들여야 합니다.</p>
+            <h2 id="ko-copyright-license">저작권 라이선스</h2>
+            <p>라이선스 제공자는 귀하에게 허용된 목적이라면 이 소프트웨어에 관한 제공자의 저작권을 달리 침해하게 될 모든 행위를 할 수 있도록 저작권 라이선스를 부여합니다. 소프트웨어는 <a href="#ko-distribution-license">배포 라이선스</a>에 따라 배포할 수 있으며, 소프트웨어를 수정하거나 이를 바탕으로 새로운 저작물을 만드는 일은 <a href="#ko-changes-and-new-works-license">수정 및 새 저작물 라이선스</a>에 따라 할 수 있습니다.</p>
+            <h2 id="ko-distribution-license">배포 라이선스</h2>
+            <p>라이선스 제공자는 귀하에게 소프트웨어의 사본을 배포할 수 있도록 추가 저작권 라이선스를 부여합니다. 이 배포 라이선스는 <a href="#ko-changes-and-new-works-license">수정 및 새 저작물 라이선스</a>가 허용하는 수정 및 새 저작물과 함께 소프트웨어를 배포하는 행위에도 적용됩니다.</p>
+            <h2 id="ko-notices">고지</h2>
+            <p>귀하로부터 소프트웨어의 일부라도 사본을 받는 사람에게 이 약관의 사본 또는 위의 약관 URL을 제공해야 합니다. 라이선스 제공자가 소프트웨어와 함께 제공한 일반 텍스트 중 <code>Required Notice:</code>로 시작하는 줄의 사본도 함께 제공해야 합니다. 다음은 그 예입니다.</p>
+            <blockquote lang="en">Required Notice: Copyright Yoyodyne, Inc. (http://example.com)</blockquote>
+            <h2 id="ko-changes-and-new-works-license">수정 및 새 저작물 라이선스</h2>
+            <p>라이선스 제공자는 귀하에게 허용된 목적을 위해 소프트웨어를 수정하고 이를 바탕으로 새로운 저작물을 만들 수 있도록 추가 저작권 라이선스를 부여합니다.</p>
+            <h2 id="ko-patent-license">특허 라이선스</h2>
+            <p>라이선스 제공자는 귀하에게 이 소프트웨어에 대한 특허 라이선스를 부여합니다. 이 라이선스는 귀하가 소프트웨어를 사용함으로써 침해하게 될 특허 청구항 중 라이선스 제공자가 현재 또는 향후 라이선스를 부여할 수 있는 청구항에 적용됩니다.</p>
+            <h2 id="ko-noncommercial-purposes">비상업적 목적</h2>
+            <p>모든 비상업적 목적은 허용된 목적에 해당합니다.</p>
+            <h2 id="ko-personal-uses">개인적 사용</h2>
+            <p>상업적 활용이 예상되지 않는 상황에서 공공 지식에 기여하기 위한 연구·실험·시험, 개인 학습, 사적인 오락, 취미 활동, 아마추어 활동 또는 종교 의식을 위해 개인적으로 사용하는 것은 허용된 목적에 해당합니다.</p>
+            <h2 id="ko-noncommercial-organizations">비상업적 조직</h2>
+            <p>자선단체, 교육기관, 공공 연구기관, 공공 안전 또는 보건 기관, 환경 보호 단체, 정부 기관의 사용은 자금 출처나 그 자금으로 인해 생기는 의무와 관계없이 허용된 목적에 해당합니다.</p>
+            <h2 id="ko-fair-use">공정 이용</h2>
+            <p>귀하는 법에 따라 소프트웨어를 공정 이용할 권리를 가질 수 있습니다. 이 약관은 그러한 권리를 제한하지 않습니다.</p>
+            <h2 id="ko-no-other-rights">그 밖의 권리</h2>
+            <p>귀하는 이 약관에 따라 받은 라이선스를 다른 사람에게 재허락하거나 이전할 수 없습니다. 이 약관은 라이선스 제공자가 다른 사람에게 라이선스를 부여하는 것을 제한하지 않으며, 다른 라이선스를 암묵적으로 부여하지도 않습니다.</p>
+            <h2 id="ko-patent-defense">특허 방어</h2>
+            <p>귀하가 소프트웨어가 특허를 침해하거나 그 침해에 기여한다고 서면으로 주장하면, 이 약관에 따라 부여된 해당 소프트웨어의 특허 라이선스는 즉시 종료됩니다. 귀하의 회사가 그러한 주장을 제기하면, 회사를 대신하여 수행하는 작업에 대한 귀하의 특허 라이선스가 즉시 종료됩니다.</p>
+            <h2 id="ko-violations">위반</h2>
+            <p>이 약관을 위반했거나 라이선스의 범위를 벗어나 소프트웨어를 사용했다는 서면 통지를 처음 받은 경우, 통지를 받은 날부터 32일 이내에 약관을 완전히 준수하는 상태로 돌아오고 이전 위반을 시정하기 위한 실질적인 조치를 취하면 라이선스는 계속 유지될 수 있습니다. 그렇지 않으면 귀하의 모든 라이선스가 즉시 종료됩니다.</p>
+            <h2 id="ko-no-liability">책임 제한</h2>
+            <p><strong><em>법이 허용하는 범위에서 소프트웨어는 어떠한 보증이나 조건도 없이 있는 그대로 제공됩니다. 라이선스 제공자는 이 약관이나 소프트웨어의 사용 또는 성격으로 인해 발생하는 손해에 대해 어떠한 법적 청구에 의해서도 귀하에게 책임을 지지 않습니다.</em></strong></p>
+            <h2 id="ko-definitions">정의</h2>
+            <p><strong>라이선스 제공자</strong>는 이 약관을 제시하는 개인 또는 단체입니다. <strong>소프트웨어</strong>는 라이선스 제공자가 이 약관에 따라 제공하는 소프트웨어입니다.</p>
+            <p><strong>귀하</strong>는 이 약관에 동의하는 개인 또는 단체입니다.</p>
+            <p><strong>귀하의 회사</strong>는 귀하가 일하는 법인, 개인사업체 또는 그 밖의 조직과, 그러한 조직을 지배하거나 지배를 받거나 공동 지배하에 있는 모든 조직을 말합니다. <strong>지배</strong>는 한 단체의 자산 대부분을 소유하거나, 의결권 행사나 계약 또는 그 밖의 수단으로 그 단체의 경영과 정책에 방향을 정할 권한을 말합니다. 지배는 직접적일 수도 있고 간접적일 수도 있습니다.</p>
+            <p><strong>귀하의 라이선스</strong>는 이 약관에 따라 소프트웨어에 관해 귀하에게 부여된 모든 라이선스를 말합니다.</p>
+            <p><strong>사용</strong>은 소프트웨어에 대해 귀하의 라이선스 중 하나가 필요한 모든 행위를 말합니다.</p>
+            <aside aria-labelledby="ko-technology-notices">
+                <h2 id="ko-technology-notices">외부 모델과 라이브러리</h2>
+                <p><strong>Google MediaPipe Tasks Vision</strong>은 브라우저에서 AI 모델을 실행합니다. Apache 2.0이 적용됩니다. <a href="https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE">런타임 라이선스</a></p>
+                <p><strong>Google Face Landmarker</strong>와 <strong>Selfie Multiclass Segmenter</strong>는 얼굴 특징점과 머리·피부·배경을 분석합니다. 두 모델은 Apache 2.0으로 공개되어 있습니다. <a href="https://huggingface.co/litert-community/MediaPipe-FaceLandmarker">Face Landmarker 모델</a> · <a href="https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass">Selfie Multiclass 모델</a></p>
+                <p><strong>Google MagicTouch</strong>는 피사체를 분리합니다. Apache 2.0이 적용됩니다. <a href="ai/magic-touch-NOTICE.txt">모델 고지</a> · <a href="ai/magic-touch-LICENSE.txt">라이선스 원문</a></p>
+                <p><strong>heic2any</strong>는 HEIC·HEIF 파일을 변환합니다. 래퍼는 MIT로 공개되어 있고, 포함된 libheif와 libde265 코드에는 LGPL 조건이 적용됩니다. <a href="https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md">heic2any 라이선스</a> · <a href="https://github.com/strukturag/libheif/blob/master/COPYING">libheif 라이선스</a> · <a href="https://github.com/strukturag/libde265/blob/master/COPYING">libde265 라이선스</a> · <a href="https://github.com/alexcorvi/heic2any/issues/59">재배포 관련 업스트림 이슈</a></p>
+            </aside>
+            <aside aria-labelledby="ko-web3forms-notice">
+                <h2 id="ko-web3forms-notice">외부 문의 서비스 고지</h2>
+                <p>페이스라인은 Web3Creative가 운영하는 외부 문의 폼 API인 Web3Forms를 통해 문의를 전달합니다. 서비스에는 제공자의 <a href="https://web3forms.com/terms">이용약관</a>, <a href="https://web3forms.com/acceptable-use">허용 사용 정책</a>, <a href="https://web3forms.com/privacy">개인정보 처리방침</a>, 해당하는 경우 <a href="https://web3forms.com/dpa">데이터 처리 계약</a>이 적용됩니다.</p>
+            </aside>
+        </article>
+        <article lang="en" hidden>
             <h1>PolyForm Noncommercial License 1.0.0</h1>
             <p><a href="https://polyformproject.org/licenses/noncommercial/1.0.0">https://polyformproject.org/licenses/noncommercial/1.0.0</a></p>
             <h2 id="acceptance">Acceptance</h2>
@@ -82,7 +172,35 @@
             <p><strong>Your company</strong> is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization.  <strong>Control</strong> means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise.  Control can be direct or indirect.</p>
             <p><strong>Your licenses</strong> are all the licenses granted to you for the software under these terms.</p>
             <p><strong>Use</strong> means anything you do with the software requiring one of your licenses.</p>
+            <aside aria-labelledby="technology-notices">
+                <h2 id="technology-notices">Third-party models and libraries</h2>
+                <p><strong>Google MediaPipe Tasks Vision</strong> runs AI models in the browser. It is distributed under Apache 2.0. <a href="https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE">Runtime license</a></p>
+                <p><strong>Google Face Landmarker</strong> and <strong>Selfie Multiclass Segmenter</strong> detect facial landmarks and segment hair, skin, and background. Both are published under Apache 2.0. <a href="https://huggingface.co/litert-community/MediaPipe-FaceLandmarker">Face Landmarker model</a> · <a href="https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass">Selfie Multiclass model</a></p>
+                <p><strong>Google MagicTouch</strong> is used for subject segmentation under Apache 2.0. <a href="ai/magic-touch-NOTICE.txt">Model notice</a> · <a href="ai/magic-touch-LICENSE.txt">License text</a></p>
+                <p><strong>heic2any</strong> converts HEIC and HEIF images. The wrapper is released under MIT. Bundled libheif and libde265 code is subject to LGPL terms. <a href="https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md">heic2any license</a> · <a href="https://github.com/strukturag/libheif/blob/master/COPYING">libheif license</a> · <a href="https://github.com/strukturag/libde265/blob/master/COPYING">libde265 license</a> · <a href="https://github.com/alexcorvi/heic2any/issues/59">Upstream redistribution issue</a></p>
+            </aside>
+            <aside aria-labelledby="web3forms-notice">
+                <h2 id="web3forms-notice">Third-party contact service notice</h2>
+                <p>Face-line submits contact form entries through Web3Forms, a hosted contact form API operated by Web3Creative. The service is governed by the provider's <a href="https://web3forms.com/terms">Terms and Conditions</a>, <a href="https://web3forms.com/acceptable-use">Acceptable Use Policy</a>, <a href="https://web3forms.com/privacy">Privacy Policy</a>, and <a href="https://web3forms.com/dpa">Data Processing Agreement</a> where applicable.</p>
+            </aside>
         </article>
+        <footer class="license-footer">
+            <a href="faceline.html" lang="ko">닫기</a>
+        </footer>
     </main>
+    <script type="module">
+        const languageButtons = document.querySelectorAll('.license-languages button');
+        const licenseVersions = document.querySelectorAll('.license-page article');
+
+        for (const button of languageButtons) {
+            button.addEventListener('click', () => {
+                const language = button.dataset.language;
+                for (const version of licenseVersions) version.hidden = version.lang !== language;
+                for (const choice of languageButtons) choice.setAttribute('aria-pressed', String(choice === button));
+                document.documentElement.lang = language;
+                document.title = language === 'ko' ? '라이선스 | FaceLine' : 'License | FaceLine';
+            });
+        }
+    </script>
 </body>
 </html>

@@ -347,15 +347,40 @@
 
         </div>
 
-        <section class="panel export-panel" aria-label="저장과 인쇄">
-            <div class="download-bar">
-                <button type="button" class="btn" id="saveResult" aria-haspopup="dialog" aria-controls="pngSaveDialog">저장</button>
-                <button type="button" class="btn" id="printResult" aria-haspopup="dialog" aria-controls="printSettingsDialog">프린트</button>
-            </div>
+        <div class="export-area">
+            <section class="panel export-panel" aria-label="저장과 인쇄">
+                <div class="download-bar">
+                    <button type="button" class="btn" id="saveResult" aria-haspopup="dialog" aria-controls="pngSaveDialog">저장</button>
+                    <button type="button" class="btn" id="printResult" aria-haspopup="dialog" aria-controls="printSettingsDialog">프린트</button>
+                </div>
+            </section>
             <div class="export-notice">
                 <small><a href="license.html">라이선스</a></small>
                 <small class="export-copyright">&copy; 2026 blackzara</small>
+                <small class="export-feedback"><button type="button" id="openFeedback" aria-haspopup="dialog" aria-controls="feedbackDialog">문의·피드백</button></small>
             </div>
+            <dialog class="export-dialog" id="feedbackDialog" aria-labelledby="feedbackTitle">
+                <h2 id="feedbackTitle">문의·피드백</h2>
+                <form id="feedbackForm" action="https://api.web3forms.com/submit" method="post">
+                    <input type="hidden" name="access_key" value="36c6b9f8-ec3d-4154-95a3-fee57fe4ff38">
+                    <input type="hidden" name="subject" value="[페이스라인] 문의·피드백">
+                    <input type="checkbox" name="botcheck" hidden tabindex="-1" autocomplete="off">
+                    <label>닉네임 <input type="text" name="name" autocomplete="nickname" maxlength="80" required autofocus></label>
+                    <label>회신 이메일 <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+                    <label>문의 내용 <textarea name="message" rows="5" maxlength="3000" required></textarea></label>
+                    <output id="feedbackStatus" class="feedback-info" role="status" hidden></output>
+                    <button type="submit" class="btn" id="sendFeedback">문의 보내기</button>
+                    <button type="button" class="btn" id="closeFeedback">닫기</button>
+                    <p class="feedback-info">문의 내용과 회신 이메일은 <a href="https://web3forms.com/privacy" target="_blank" rel="noopener">Web3Forms</a>를 통해 전달됩니다.</p>
+                </form>
+            </dialog>
+            <dialog class="export-dialog" id="feedbackSuccessDialog" aria-labelledby="feedbackSuccessTitle" aria-describedby="feedbackSuccessMessage">
+                <h2 id="feedbackSuccessTitle">문의 보내기</h2>
+                <form method="dialog">
+                    <p id="feedbackSuccessMessage">문의가 접수되었습니다.</p>
+                    <button type="submit" class="btn" autofocus>확인</button>
+                </form>
+            </dialog>
             <dialog class="export-dialog" id="pngSaveDialog" aria-labelledby="pngSaveTitle">
                 <h2 id="pngSaveTitle">PNG 저장</h2>
                 <form method="dialog">
@@ -407,7 +432,7 @@
                     <button type="submit" class="btn">확인</button>
                 </form>
             </dialog>
-        </section>
+        </div>
     </div>
 
     <dialog class="photo-crop-dialog" id="photoCropDialog" aria-labelledby="photoCropTitle" aria-describedby="photoCropHint">
@@ -425,6 +450,7 @@
 
     <!-- 메인 애플리케이션 모듈 진입점 -->
     <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/ui/feedback.js"></script>
     <script type="module" src="js/ui/photo-vector-preview.js"></script>
 </body>
 

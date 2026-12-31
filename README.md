@@ -120,7 +120,18 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 - **상업적 이용**은 라이선스가 허용하는 범위를 넘어 페이스라인 앱이나 코드를 사용할 경우 별도 허가가 필요합니다.
 - **PNG·SVG 결과물** 자체의 사용이나 판매에는 페이스라인이 별도 제한을 두지 않습니다. 원본 사진이나 이미지의 저작권과 이용 조건은 해당 자료의 권리 관계에 따릅니다.
 
-외부 모델과 라이브러리에는 각 구성요소의 라이선스가 적용됩니다. [MagicTouch 고지](public/ai/magic-touch-NOTICE.txt) · [MagicTouch Apache 2.0 원문](public/ai/magic-touch-LICENSE.txt) · [MediaPipe 라이선스](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE) · [heic2any 라이선스](https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md)
+### 외부 모델과 라이브러리
+
+- **Google MediaPipe Tasks Vision**은 브라우저에서 얼굴과 이미지 분할 모델을 실행하는 JavaScript·WebAssembly 런타임입니다. Apache 2.0이 적용됩니다. [MediaPipe 라이선스](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE)
+- **Google Face Landmarker**와 **Selfie Multiclass Segmenter**는 얼굴 특징점과 머리·피부·배경 영역을 찾는 모델입니다. 두 모델은 Apache 2.0으로 공개되어 있습니다. [Face Landmarker 모델](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) · [Selfie Multiclass 모델](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass)
+- **Google MagicTouch**는 사용자가 누른 위치를 바탕으로 피사체를 분리하는 모델입니다. Apache 2.0이 적용됩니다. [MagicTouch 고지](public/ai/magic-touch-NOTICE.txt) · [Apache 2.0 원문](public/ai/magic-touch-LICENSE.txt)
+- **heic2any**는 브라우저에서 HEIC·HEIF를 변환하는 데 사용합니다. 래퍼는 MIT로 공개되어 있고, 번들에는 LGPL 조건이 적용되는 libheif와 libde265 코드가 포함되어 있습니다. 번들의 재배포 조건은 원 프로젝트에서 검토가 제기된 상태입니다. [heic2any 라이선스](https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md) · [libheif 라이선스](https://github.com/strukturag/libheif/blob/master/COPYING) · [libde265 라이선스](https://github.com/strukturag/libde265/blob/master/COPYING) · [업스트림 이슈](https://github.com/alexcorvi/heic2any/issues/59)
+
+### Web3Forms 문의 서비스
+
+저장·프린트 아래 **문의·피드백**에서 닉네임, 회신 이메일, 문의 내용을 입력해 보낼 수 있습니다. 문의는 Web3Creative가 운영하는 Web3Forms를 통해 전달되며, 접수 결과는 같은 창에 표시됩니다. 서비스에는 [이용약관](https://web3forms.com/terms), [허용 사용 정책](https://web3forms.com/acceptable-use), [개인정보 처리방침](https://web3forms.com/privacy), 해당하는 경우 [데이터 처리 계약](https://web3forms.com/dpa)이 적용됩니다.
+
+Web3Forms의 [React 플러그인](https://github.com/web3forms/web3forms-react)은 MIT 라이선스로 공개되어 있습니다. 페이스라인은 이 플러그인을 포함하지 않습니다.
 
 ## 소스 구성
 

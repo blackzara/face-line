@@ -271,7 +271,7 @@ function fitImageViewport() {
     const { appContainer: app, sliderViewport: viewport } = els;
     const imagePanel = viewport.parentElement;
     const controls = app.querySelector('.editor-controls');
-    const exportPanel = app.querySelector('.export-panel');
+    const exportArea = app.querySelector('.export-area');
     let controlsHeight;
     let measuredWidth;
     let measuredCompactLayout;
@@ -294,7 +294,7 @@ function fitImageViewport() {
         const fitExportPanel = appStyle.getPropertyValue('--fit-export-panel').trim() === '1';
         const panelGap = parseFloat(appStyle.getPropertyValue('--panel-gap'));
         const exportHeight = fitExportPanel
-            ? exportPanel.getBoundingClientRect().height + parseFloat(getComputedStyle(document.body).paddingBottom)
+            ? exportArea.getBoundingClientRect().height + parseFloat(getComputedStyle(document.body).paddingBottom)
             : 0;
         const reservedExportHeight = fitExportPanel ? exportHeight + panelGap : 0;
         const height = Math.max(minPreviewHeight, Math.floor(screenHeight - controlsHeight - reservedExportHeight));
@@ -323,7 +323,7 @@ function fitImageViewport() {
     window.addEventListener('resize', scheduleHeight);
     window.visualViewport?.addEventListener('resize', scheduleHeight);
     const panelSizes = new ResizeObserver(scheduleHeight);
-    panelSizes.observe(exportPanel, { box: 'border-box' });
+    panelSizes.observe(exportArea, { box: 'border-box' });
     panelSizes.observe(controls, { box: 'border-box' });
     new MutationObserver(scheduleHeight).observe(app, { attributeFilter: ['data-tab'] });
     scheduleHeight();
