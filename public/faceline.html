@@ -355,7 +355,10 @@
                 </div>
             </section>
             <div class="export-notice">
-                <small><a href="license.html">라이선스</a></small>
+                <small class="export-notice-links">
+                    <a href="license.html">라이선스</a>
+                    <a href="guide/index.html">가이드</a>
+                </small>
                 <small class="export-copyright">&copy; 2026 블랙자라</small>
                 <small class="export-feedback"><button type="button" id="openFeedback" aria-haspopup="dialog" aria-controls="feedbackDialog">문의·피드백</button></small>
             </div>
@@ -372,7 +375,7 @@
                     <div class="feedback-attachment-preview" aria-label="첨부 파일 미리보기">
                         <ul id="feedbackAttachmentList" aria-label="선택한 첨부 파일" hidden></ul>
                     </div>
-                    <output id="feedbackStatus" class="feedback-info" role="status" hidden></output>
+                    <output id="feedbackUploadProgress" class="feedback-info" role="status" hidden></output>
                     <button type="submit" class="btn" id="sendFeedback">문의 보내기</button>
                     <button type="button" class="btn" id="closeFeedback">닫기</button>
                     <p class="feedback-info feedback-privacy">
@@ -381,10 +384,10 @@
                     </p>
                 </form>
             </dialog>
-            <dialog class="export-dialog" id="feedbackSuccessDialog" aria-labelledby="feedbackSuccessTitle" aria-describedby="feedbackSuccessMessage">
-                <h2 id="feedbackSuccessTitle">문의 보내기</h2>
+            <dialog class="export-dialog" id="feedbackResultDialog" aria-labelledby="feedbackResultTitle" aria-describedby="feedbackResultMessage">
+                <h2 id="feedbackResultTitle"></h2>
                 <form method="dialog">
-                    <p id="feedbackSuccessMessage">문의가 접수되었습니다.</p>
+                    <p id="feedbackResultMessage"></p>
                     <button type="submit" class="btn" autofocus>확인</button>
                 </form>
             </dialog>

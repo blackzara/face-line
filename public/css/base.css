@@ -64,6 +64,17 @@ body {
     color: #1d4ed8;
 }
 
+.export-notice-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 2px;
+}
+
+.export-notice-links a {
+    white-space: nowrap;
+}
+
 .export-feedback {
     justify-self: end;
     max-width: 100%;
@@ -133,7 +144,12 @@ body {
     padding-block-start: var(--feedback-remove-overhang);
     padding-inline-end: var(--feedback-remove-overhang);
     overflow-x: auto;
+    scrollbar-width: none;
     list-style: none;
+}
+
+#feedbackAttachmentList::-webkit-scrollbar {
+    display: none;
 }
 
 #feedbackAttachmentList li {

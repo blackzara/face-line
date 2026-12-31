@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>페이스라인 가이드</title>
+    <script>
+        const guideUrl = new URL('guide/index.html', location.href);
+        guideUrl.search = location.search;
+        guideUrl.hash = location.hash;
+        location.replace(guideUrl.href);
+    </script>
+</head>
+<body>
+    <a href="guide/index.html">가이드 열기</a>
+</body>
+</html>

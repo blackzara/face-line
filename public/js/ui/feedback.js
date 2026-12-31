@@ -2,17 +2,20 @@ import { convertHeicToJpeg, isHeicFile } from '../engines/heic-converter.js';
 import { deliverFeedback } from '../engines/feedback-delivery.js';
 
 const dialog = document.getElementById('feedbackDialog');
-const successDialog = document.getElementById('feedbackSuccessDialog');
+const resultDialog = document.getElementById('feedbackResultDialog');
+const resultTitle = document.getElementById('feedbackResultTitle');
+const resultMessage = document.getElementById('feedbackResultMessage');
 const open = document.getElementById('openFeedback');
 const form = document.getElementById('feedbackForm');
 const formSubmitUrl = new URL(form.action);
 const submit = document.getElementById('sendFeedback');
-const status = document.getElementById('feedbackStatus');
+const uploadProgress = document.getElementById('feedbackUploadProgress');
 const attachment = form.elements.namedItem('attachment');
 const chooseAttachments = document.getElementById('chooseFeedbackAttachments');
 const attachmentList = document.getElementById('feedbackAttachmentList');
 const selectedAttachments = [];
 let heicPreviewQueue = Promise.resolve();
+let resultFocus = null;
 const fields = ['name', 'email', 'message'].map((name) => form.elements.namedItem(name));
 const maxAttachmentBytes = 5_000_000;
 const bytesPerMegabyte = 1_000_000;
@@ -20,10 +23,16 @@ const sizeFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
 
 open.addEventListener('click', () => dialog.showModal());
 document.getElementById('closeFeedback').addEventListener('click', () => dialog.close());
-successDialog.addEventListener('close', () => open.focus());
+resultDialog.addEventListener('close', () => {
+    (dialog.open ? resultFocus ?? submit : open).focus();
+    resultFocus = null;
+});
+form.addEventListener('invalid', (event) => {
+    event.preventDefault();
+    if (!resultDialog.open) showError(event.target.validationMessage, event.target);
+}, true);
 chooseAttachments.addEventListener('click', () => attachment.click());
 attachment.addEventListener('change', () => {
-    if (attachment.files.length) showStatus();
     for (const file of attachment.files) {
         const preview = createAttachmentPreview(file);
         selectedAttachments.push(preview);
@@ -106,7 +115,6 @@ function createAttachmentPreview(file) {
         selectedAttachments.splice(index, 1);
         releaseAttachmentPreview(preview);
         syncAttachmentList();
-        showStatus();
         const neighbor = selectedAttachments[index] ?? selectedAttachments[index - 1];
         (neighbor?.removeButton ?? chooseAttachments).focus();
     });
@@ -114,9 +122,20 @@ function createAttachmentPreview(file) {
     return preview;
 }
 
-function showStatus(message = '') {
-    status.hidden = !message;
-    status.textContent = message;
+function showResult(title, message, focus = null) {
+    resultTitle.textContent = title;
+    resultMessage.textContent = message;
+    resultFocus = focus;
+    resultDialog.showModal();
+}
+
+function showError(message, focus = submit) {
+    showResult('문의 오류', message, focus);
+}
+
+function showUploadProgress(index, count) {
+    uploadProgress.hidden = !index;
+    uploadProgress.textContent = index ? `첨부 파일 업로드 중… (${index}/${count})` : '';
 }
 
 form.addEventListener('submit', async (event) => {
@@ -126,8 +145,7 @@ form.addEventListener('submit', async (event) => {
     for (const field of fields) {
         const value = field.value.trim();
         if (!value) {
-            showStatus('닉네임, 회신 이메일, 문의 내용을 입력해 주세요.');
-            field.focus();
+            showError('닉네임, 회신 이메일, 문의 내용을 입력해 주세요.', field);
             return;
         }
         field.value = value;
@@ -137,8 +155,10 @@ form.addEventListener('submit', async (event) => {
     const totalBytes = getAttachmentBytes();
     const invalidImage = files.some((file) => !/\.(jpe?g|png|hei[cf])$/i.test(file.name) || file.size === 0);
     if (invalidImage || totalBytes > maxAttachmentBytes) {
-        showStatus(invalidImage ? 'JPG, PNG, HEIC 또는 HEIF 이미지 파일만 첨부할 수 있습니다.' : '첨부 이미지의 전체 용량은 5MB 이하여야 합니다.');
-        chooseAttachments.focus();
+        const message = invalidImage
+            ? 'JPG, PNG, HEIC 또는 HEIF 이미지 파일만 첨부할 수 있습니다.'
+            : '첨부 이미지의 전체 용량은 5MB 이하여야 합니다.';
+        showError(message, chooseAttachments);
         return;
     }
 
@@ -148,7 +168,6 @@ form.addEventListener('submit', async (event) => {
     chooseAttachments.disabled = true;
     attachmentList.inert = true;
     for (const field of fields) field.readOnly = true;
-    showStatus();
     try {
         await deliverFeedback({
             formSubmitUrl,
@@ -156,19 +175,17 @@ form.addEventListener('submit', async (event) => {
             attachmentField: attachment.name,
             files,
             totalBytes,
-            onUploadProgress(index, count) {
-                showStatus(index ? `첨부 파일 업로드 중… (${index}/${count})` : '');
-            },
+            onUploadProgress: showUploadProgress,
         });
         form.reset();
         for (const preview of selectedAttachments.splice(0)) releaseAttachmentPreview(preview);
         syncAttachmentList();
-        showStatus();
         dialog.close();
-        successDialog.showModal();
+        showResult('문의 보내기', '문의가 접수되었습니다.');
     } catch {
-        showStatus('문의 접수를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        showError('문의 접수를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
+        showUploadProgress();
         for (const field of fields) field.readOnly = false;
         chooseAttachments.disabled = false;
         attachmentList.inert = false;

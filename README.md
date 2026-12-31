@@ -23,6 +23,8 @@ node -e "const express = require('express'); const app = express(); app.use(expr
 
 ## 사용 방법
 
+페이스라인 화면 하단의 **가이드**를 누르면 PDF를 스크롤하며 읽을 수 있습니다. 상단 **ko | en**으로 [한국어](public/guide/FaceLine-사용자-가이드.pdf)와 [영어](public/guide/FaceLine-User-Guide-EN.pdf)를 바꾸고, 저장 아이콘으로 선택한 언어의 PDF를 내려받을 수 있습니다.
+
 AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **사진 영역 선택** 창에는 긴 변을 미리보기 캔버스의 90%에 맞춰 사진 전체가 표시됩니다. 선택 사각형의 테두리나 모서리로 크기를 조절하고, 안쪽을 끌어 위치를 옮긴 뒤 **확인**을 누릅니다. 사진 전체를 사용하려면 처음 표시된 사각형 그대로 **확인**을 누릅니다. 브라우저에서 직접 읽기 어려운 HEIC·HEIF 파일은 내장 변환기로 열 수 있습니다.
 
 사진을 열기 전에는 이미지 편집에 필요한 버튼과 제어가 회색으로 표시됩니다. 도장 탭에서는 사진 없이도 도형과 문구를 추가하고 저장하거나 인쇄할 수 있습니다.
@@ -88,6 +90,7 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 
 ## 최근 변경사항
 
+- 한국어·영어 사용자 가이드를 화면에서 연속 스크롤로 읽고, 선택한 언어의 PDF를 저장할 수 있습니다. 라이선스와 가이드의 이동 링크는 선택한 언어로 표시됩니다.
 - 문의·피드백에 이미지 여러 장을 합계 5MB까지 첨부할 수 있습니다. 선택한 이미지는 바로 미리 볼 수 있고, 개별 삭제와 첨부 용량 확인을 지원합니다.
 - 모바일에서 두 손가락으로 확대·축소를 시작하면 색칠과 지우개 입력을 취소합니다. 배경 삭제와 보정 제외 브러시는 화면에 보이는 이미지 범위 안에서만 적용합니다.
 - 도장 등에서 임시 색상 칸에 현재 선택된 색상과 같은 색도 담을 수 있습니다.
@@ -127,6 +130,7 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 
 ### 외부 모델과 라이브러리
 
+- **PDF.js 6.5.438**은 사용자 가이드 PDF를 브라우저 화면에 표시합니다. [Apache 2.0 라이선스](public/js/vendor/pdfjs/LICENSE) · [PDF.js 프로젝트](https://github.com/mozilla/pdf.js)
 - **Google MediaPipe Tasks Vision**은 브라우저에서 얼굴과 이미지 분할 모델을 실행하는 JavaScript·WebAssembly 런타임입니다. Apache 2.0이 적용됩니다. [MediaPipe 라이선스](https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE)
 - **Google Face Landmarker**와 **Selfie Multiclass Segmenter**는 얼굴 특징점과 머리·피부·배경 영역을 찾는 모델입니다. 두 모델은 Apache 2.0으로 공개되어 있습니다. [Face Landmarker 모델](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) · [Selfie Multiclass 모델](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass)
 - **Google MagicTouch**는 사용자가 누른 위치를 바탕으로 피사체를 분리하는 모델입니다. Apache 2.0이 적용됩니다. [MagicTouch 고지](public/ai/magic-touch-NOTICE.txt) · [Apache 2.0 원문](public/ai/magic-touch-LICENSE.txt)
@@ -134,7 +138,7 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 
 ### 문의·피드백 서비스
 
-저장·프린트 아래 **문의·피드백**에서 닉네임, 회신 이메일, 문의 내용을 입력해 보낼 수 있습니다. JPG·PNG·HEIC·HEIF 이미지를 합계 5MB까지 여러 개 첨부할 수 있습니다. 접수 결과는 같은 창에서 확인합니다.
+저장·프린트 아래 **문의·피드백**에서 닉네임, 회신 이메일, 문의 내용을 입력해 보낼 수 있습니다. JPG·PNG·HEIC·HEIF 이미지를 합계 5MB까지 여러 개 첨부할 수 있습니다. 접수 결과는 팝업으로 표시되며, 오류 팝업을 닫으면 작성 내용과 첨부파일을 그대로 확인할 수 있습니다.
 
 - 첨부 문의는 Basin으로 보내고, 접수가 명시적으로 거절되면 FormSubmit으로 전환합니다. 첨부 없는 문의는 Web3Forms로 보냅니다. 접수 여부가 불확실한 통신 오류에서는 자동 재전송을 중단합니다.
 - 무료 플랜 기준 Basin과 FormSubmit은 각각 월 50건, Web3Forms는 첨부 없이 월 250건입니다. 사이트는 서비스별 월간 사용량을 조회하지 않습니다. FormSubmit은 월 50건 이후에도 접수 성공을 반환할 수 있으며, 이 경우 문의를 저장하고 이메일 알림은 보류합니다. [Basin 플랜](https://docs.usebasin.com/plan-comparison/) · [FormSubmit 요금제](https://formsubmit.app/pricing) · [Web3Forms 요금제](https://web3forms.com/pricing)
@@ -153,6 +157,8 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 | [illustration-background.js](public/js/engines/illustration-background.js) | 단색 배경 인식, 피사체 분리와 공유 배경 마스크 |
 | [public/js/ui](public/js/ui/) | 영역 편집, 레이어, 슬라이더, 미리보기와 화면 조작 |
 | [public/js/exporter.js](public/js/exporter.js) · [paper-export.js](public/js/engines/paper-export.js) | PNG·SVG 생성, 용지 배치와 인쇄 |
-| [public/ai](public/ai/) · [public/dist](public/dist/) | MediaPipe 모델과 실행 파일, HEIC 변환기 |
+| [public/js/vendor](public/js/vendor/) | HEIC 변환기와 PDF.js 뷰어의 외부 배포 파일 |
+| [public/guide](public/guide/) | 사용자 가이드 화면과 한국어·영어 PDF |
+| [public/ai](public/ai/) | MediaPipe 모델과 실행 파일 |
 
 정적 배포 시 `public/` 내부의 상대 경로를 유지합니다. 로컬 사진 폴더와 설치된 의존성은 저장소에서 제외합니다.

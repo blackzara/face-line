@@ -1,4 +1,4 @@
-const converterUrl = new URL('../../dist/heic2any.min.js', import.meta.url);
+const converterUrl = new URL('../vendor/heic2any/heic2any.min.js', import.meta.url);
 let pendingConverter;
 
 function loadConverter() {

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>사용자 가이드 | 페이스라인</title>
+    <link rel="icon" href="../images/favicon.ico">
+    <link rel="stylesheet" href="../css/base.css">
+    <style>
+        html {
+            scrollbar-width: none;
+        }
+
+        html::-webkit-scrollbar {
+            display: none;
+        }
+
+        .guide-page {
+            width: min(100%, 48rem);
+            display: grid;
+            gap: 12px;
+        }
+
+        .guide-page header {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+            align-items: center;
+            column-gap: 8px;
+        }
+
+        .guide-page header a {
+            color: #1d4ed8;
+        }
+
+        .guide-page .guide-download {
+            display: grid;
+            place-items: center;
+            justify-self: end;
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            color: var(--text);
+        }
+
+        .guide-download:hover {
+            background: var(--button-hover-bg);
+        }
+
+        .guide-download:active {
+            background: var(--button-pressed-bg);
+        }
+
+        .guide-languages {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            color: var(--muted);
+        }
+
+        .guide-languages button {
+            padding: 2px 5px;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: var(--muted);
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .guide-languages button[aria-pressed="true"] {
+            color: #1d4ed8;
+            text-decoration: underline;
+        }
+
+        .guide-pages {
+            display: grid;
+            gap: 12px;
+        }
+
+        .guide-footer {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .guide-footer a {
+            color: #1d4ed8;
+            text-decoration: underline;
+        }
+
+        .guide-sheet {
+            display: grid;
+            place-items: center;
+            border: 1px solid var(--border);
+        }
+
+        .guide-sheet canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        .guide-page-text {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+    </style>
+    <script type="module" src="../js/ui/guide.js"></script>
+</head>
+<body>
+    <main class="panel guide-page" aria-label="페이스라인 사용자 가이드">
+        <header>
+            <a id="guideBack" href="../faceline.html">돌아가기</a>
+            <div id="guideLanguages" class="guide-languages" role="group" aria-label="가이드 언어">
+                <button type="button" data-language="ko" lang="ko" aria-label="한국어" aria-pressed="true">ko</button>
+                <span aria-hidden="true">|</span>
+                <button type="button" data-language="en" lang="en" aria-label="English" aria-pressed="false">en</button>
+            </div>
+            <a id="guideDownload" class="btn guide-download" href="FaceLine-사용자-가이드.pdf" download
+               aria-label="가이드 PDF 다운로드" title="가이드 PDF 다운로드">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>
+                </svg>
+            </a>
+        </header>
+        <p id="guideStatus" role="status">가이드를 불러오는 중입니다.</p>
+        <div class="guide-pages" id="guidePages"></div>
+        <footer class="guide-footer">
+            <a id="guideClose" href="../faceline.html">닫기</a>
+        </footer>
+    </main>
+</body>
+</html>
