@@ -74,7 +74,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     let fillPreview;
     let toSource;
     let brushPosition;
-    let placementFrame;
     let subjectMode = null;
     let subjectRequest;
     let openingBackground;
@@ -179,19 +178,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         renderBrush();
     }
 
-    function followSlideTransition() {
-        placementFrame = undefined;
-        if (kind !== 'accessory') return;
-        syncMaskPlacement();
-        if (els.sliderTrack.getAnimations().length) placementFrame = requestAnimationFrame(followSlideTransition);
-    }
-
-    function scheduleSlidePlacement() {
-        if (kind === 'accessory' && placementFrame === undefined) {
-            placementFrame = requestAnimationFrame(followSlideTransition);
-        }
-    }
-
     function showBrushSize() {
         if (!kind || overlay.hidden) return;
         if (!brushPosition) {
@@ -253,8 +239,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
 
     function close() {
         if (stroke && overlay.hasPointerCapture(stroke.id)) overlay.releasePointerCapture(stroke.id);
-        if (placementFrame !== undefined) cancelAnimationFrame(placementFrame);
-        placementFrame = undefined;
         stroke = null;
         touches.clear();
         hideTouchLoupe();
@@ -316,7 +300,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         setVisibility(true);
         redrawView();
         showBrushSize();
-        scheduleSlidePlacement();
     }
 
     async function openWithBackgroundDetection(button) {
@@ -674,7 +657,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         zoomObserver.observe(target.parentElement, { attributeFilter: ['style'] });
     }
     zoomObserver.observe(els.sliderTrack, { attributeFilter: ['style'] });
-    els.sliderTrack.addEventListener('transitionrun', scheduleSlidePlacement);
     new MutationObserver(sync).observe(app, { attributeFilter: ['data-tab'] });
     return { sync, commitDraft };
 }

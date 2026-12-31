@@ -104,7 +104,7 @@ export function initPartMaskPreview(onResize) {
         const target = tab === 'photo' ? els.origCanvas : tab === 'sketch' ? els.sketchCanvas :
             tab === 'engrave' ? els.engraveCanvas : null;
         const available = part === 'all' || detectedFaces?.length > 0 || ((part === 'hair' || part === 'face') && segMaskRaw);
-        button.disabled = !sourceCanvasSafe || !target;
+        button.disabled = !sourceCanvasSafe || !target || part === 'engrave';
         button.setAttribute('aria-pressed', String(enabled));
         button.title = enabled ? '제어를 눌러 영역을 표시하거나 숨깁니다' : '제어별 보정 영역 보기 켜기';
         const controlKey = activeCard?.dataset.controlKey;

@@ -1,13 +1,13 @@
 import { state, initSketchConfigs, initPhotoConfigs, initEngraveConfigs, invalidateImageCaches, isColoringPreview } from './core/state.js';
 import { els, setupCarouselControls } from './core/dom.js';
-import { TAB_BY_IDX } from './config/tab-config.js';
+import { TAB_BY_IDX, TAB_CONFIG } from './config/tab-config.js';
 import { PHOTO_SLIDERS_BY_PART, SKETCH_SLIDERS, ENGRAVE_SLIDER, ENGRAVE_SLIDERS_BY_PART } from './config/sliders-config.js';
-import { createControlCard, renderSingleBoxSlider } from './ui/slider-factory.js';
+import { createControlCard } from './ui/slider-factory.js';
 import { initAI, runAiDetection } from './engines/ai-engine.js';
 import { clearAiOptimizations, isAiOptimized, recordManualSetting, setAiOptimization } from './engines/optimization.js';
 import { scheduleProcessImage, hasPendingSketch, deferScheduledImageProcessing, pauseSketchPreparation, prepareSketchWhileIdle, syncPendingSketchIfNeeded, processImage, renderEngravePreview, scheduleEngravePreview, syncPendingEngravePreview } from './engines/sketch-engine.js';
 import { ensureImageStampLayer, hasStandaloneStamp, renderStampPreview } from './engines/stamp-engine.js';
-import { clearAllOverlays, endErase, syncEraserSizeByTab, updateEraserSize, undoErase } from './engines/eraser-engine.js';
+import { clearAllOverlays, endErase, syncEraserSizeByTab, syncInkEraseHistoryButtons, updateEraserSize, undoErase, redoInkErase, resetInkErase } from './engines/eraser-engine.js';
 import { canZoomViewport, initViewportEvents, resetCanvasZoom, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
 import { renderStampLayerRows, initStampUIEvents } from './ui/stamp-ui.js';
 import { initExportEvents, syncExportButtons } from './exporter.js';
@@ -18,15 +18,33 @@ import { initPartMaskPreview } from './ui/part-mask-preview.js';
 import { resetControlMaskSizes } from './engines/control-mask-size.js';
 import { renderColoringPage } from './engines/coloring-page.js';
 import { initColoringPalette } from './ui/coloring-palette.js';
+import { initTemporaryColors } from './ui/temporary-colors.js';
 import { choosePhotoArea } from './ui/photo-crop.js';
 const faceAccessoryLabel = document.getElementById('faceAccessoryLabel');
 const regionEditorPanel = document.getElementById('regionEditor');
 const coloringRefreshBtn = document.getElementById('coloringRefreshBtn');
+const sketchEngraveTab = document.getElementById('sketchEngraveTab');
+const sketchEngraveNavigation = {
+    photo:    { mode: '',        target: 'sketch' },
+    sketch:   { mode: 'sketch',  target: 'engrave' },
+    coloring: { mode: 'sketch',  target: 'sketch' },
+    engrave:  { mode: 'engrave', target: 'sketch' },
+    stamp:    { mode: 'engrave', target: 'engrave' }
+};
 const previewStatus = document.getElementById('previewStatus');
 const photoControlGroups = document.querySelectorAll('[data-photo-controls]');
 const adjustmentTools = document.querySelector('.adjustment-tools');
+const editorControls = els.appContainer.querySelector('.editor-controls');
+const partChips = [...els.partBar.querySelectorAll('.part-chip')];
 const coloringToolPicker = document.getElementById('coloringToolPicker');
 const inkColorPalette = document.getElementById('inkColorPalette');
+const inkSwatches = inkColorPalette.querySelectorAll('.swatch-btn');
+const inkTemporaryColors = {
+    engrave: initTemporaryColors(document.getElementById('engraveCustomColors'), els.svgColorPicker, setInkColor,
+        () => state.currentTab === 'engrave'),
+    stamp: initTemporaryColors(document.getElementById('stampCustomColors'), els.svgColorPicker, setInkColor,
+        () => state.currentTab === 'stamp')
+};
 
 function syncImageControlAvailability() {
     const hasPhoto = Boolean(state.sourceCanvasSafe);
@@ -37,6 +55,7 @@ function syncImageControlAvailability() {
     adjustmentTools.inert = !hasPhoto;
     coloringToolPicker.inert = !hasPhoto;
     inkColorPalette.disabled = !hasPhoto && !isStamp;
+    syncInkEraseHistoryButtons();
     els.aiOptimize.disabled = els.reset.disabled = coloringRefreshBtn.disabled = !hasPhoto;
     els.unitToggleBtn.disabled = els.dimWInput.disabled = els.dimHInput.disabled = !hasContent;
     const canZoom = canZoomViewport();
@@ -107,7 +126,7 @@ els.sketchCanvas.addEventListener('faceline:sketch-redrawn', () => {
 });
 
 /**
- * 현재 탭(사진 / 연필 스케치)과 보정 목록에 맞는 제어 슬라이더 배열을 동적 렌더링
+ * 현재 탭과 보정 목록에 맞는 제어 슬라이더 배열을 동적 렌더링
  */
 const savedCtrlPages = {};
 let lastCtrlKey = '';
@@ -126,6 +145,17 @@ function renderDynamicControlSliders() {
     els.controlsSlider.textContent = '';
 
     const { currentTab: tab, currentPart: part } = state;
+    if (tab === 'engrave' && part === 'engrave') {
+        const card = createControlCard(ENGRAVE_SLIDER, state.svgThresh, (value) => {
+            state.svgThresh = value;
+            recordManualSetting('engrave', 'all', 'svgThresh');
+            if (state.sourceCanvasSafe) scheduleEngravePreview(processCallbacks.onStampUpdate);
+        });
+        els.controlsSlider.appendChild(card);
+        refreshCtrlDots(0);
+        return;
+    }
+
     const enabled = currentPartToggles();
     let schema = [];
     let configs;
@@ -162,17 +192,22 @@ function renderDynamicControlSliders() {
     if (configs) refreshCtrlDots(targetPage);
 }
 
-function renderEngraveThreshSlider() {
-    renderSingleBoxSlider(els.svgThreshBox, ENGRAVE_SLIDER, state.svgThresh, (newVal) => {
-        state.svgThresh = newVal;
-        recordManualSetting('engrave', 'all', 'svgThresh');
-        if (state.sourceCanvasSafe) scheduleEngravePreview(processCallbacks.onStampUpdate);
-    });
+function updatePartPages(showEngrave) {
+    const visibleChips = partChips.filter((chip) => showEngrave || chip.dataset.part !== 'engrave');
+    const pages = [];
+    for (let index = 0; index < visibleChips.length; index += 3) {
+        const page = document.createElement('div');
+        page.className = 'part-page';
+        page.append(...visibleChips.slice(index, index + 3));
+        pages.push(page);
+    }
+    els.partBar.replaceChildren(...pages);
+    return pages.findIndex((page) => page.querySelector(`.part-chip[data-part="${state.currentPart}"]`));
 }
 
 function syncUIWithCurrentPart() {
     els.appContainer.dataset.part = state.currentPart;
-    document.querySelectorAll('.part-chip').forEach((chip) => {
+    partChips.forEach((chip) => {
         chip.classList.toggle('active', chip.dataset.part === state.currentPart);
     });
     renderDynamicControlSliders();
@@ -191,20 +226,25 @@ function syncPartToggles() {
     });
 }
 
+function syncInkColor(color) {
+    if (els.svgColorPicker.value !== color) els.svgColorPicker.value = color;
+    els.svgColorHex.textContent = color;
+    const hasTemporarySelection = inkTemporaryColors[state.currentTab]?.hasSelection;
+    inkSwatches.forEach((btn) => {
+        const selected = !hasTemporarySelection && btn.dataset.col === color;
+        btn.setAttribute('aria-pressed', String(selected));
+    });
+}
+
 function setInkColor(hex, rebuildEngrave = false) {
     const color = hex.toLowerCase();
-    if (state.currentTab === 'stamp') {
-        state.stampColor = color;
-    } else {
-        state.engraveColor = color;
-        renderEngravePreview(rebuildEngrave);
-    }
-    els.svgColorPicker.value = color;
-    els.svgColorHex.textContent = color;
-    document.querySelectorAll('.swatch-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.col.toLowerCase() === color);
-    });
-    if (state.currentTab === 'stamp') renderStampPreview(updateDimensionDisplay);
+    const isStamp = state.currentTab === 'stamp';
+    const key = isStamp ? 'stampColor' : 'engraveColor';
+    const changed = state[key] !== color;
+    state[key] = color;
+    syncInkColor(color);
+    if (isStamp && changed) renderStampPreview(updateDimensionDisplay);
+    else if (!isStamp && (changed || rebuildEngrave)) renderEngravePreview(rebuildEngrave);
 }
 
 /**
@@ -217,8 +257,7 @@ function syncTabPreview() {
     if (tab === 'photo') prepareSketchWhileIdle();
     else syncPendingSketchIfNeeded(processCallbacks);
     if (tab === 'engrave' || tab === 'stamp') syncPendingEngravePreview();
-    renderDynamicControlSliders();
-    if (tab === 'engrave') renderEngraveThreshSlider();
+    syncUIWithCurrentPart();
     if (tab === 'stamp') renderStampPreview();
     syncColoringPreview();
     updateZoomBadge();
@@ -239,13 +278,19 @@ function goToSlide(idx) {
         cancelAnimationFrame(pendingTabFrame);
         pendingTabFrame = null;
     }
-    const previousSlide = state.currentSlide;
     const previousTab = state.currentTab;
     state.currentSlide = clampedIdx;
     state.currentTab = tabCfg.id;
+    const isEngrave = tabCfg.id === 'engrave';
+    if (!isEngrave && state.currentPart === 'engrave') state.currentPart = 'all';
     if (tabCfg.id !== 'photo') pauseSketchPreparation();
 
     els.appContainer.dataset.tab = tabCfg.id;
+    els.appContainer.toggleAttribute('data-slide-controls', Boolean(tabCfg.slideControls));
+    if (tabCfg.slideControls) editorControls.tabIndex = 0;
+    else editorControls.removeAttribute('tabindex');
+    if (tabCfg.id === 'stamp' && tabCfg.slideControls) els.stampLayerList.tabIndex = 0;
+    else els.stampLayerList.removeAttribute('tabindex');
     syncAiButton();
     els.appContainer.dataset.showParts = String(tabCfg.showAdjustList);
     const hideEraser = !tabCfg.showEraser || ((tabCfg.id === 'stamp' || tabCfg.id === 'coloring') && !state.sourceCanvasSafe);
@@ -255,14 +300,21 @@ function goToSlide(idx) {
         if (state.eraserMode !== enableEraser) setEraserMode(enableEraser);
     } else if (state.eraserMode && (hideEraser || previousTab === 'coloring')) setEraserMode(false);
 
-    els.sliderTrack.style.transition = Math.abs(previousSlide - clampedIdx) > 1 ? 'none' : '';
     els.sliderTrack.style.transform = `translateX(-${clampedIdx * 100}%)`;
 
-    document.querySelectorAll('.slide-tab').forEach((t) => t.classList.toggle('active', Number(t.dataset.idx) === clampedIdx));
+    const { mode, target } = sketchEngraveNavigation[tabCfg.id];
+    sketchEngraveTab.dataset.mode = mode;
+    sketchEngraveTab.dataset.idx = TAB_CONFIG[target].idx;
+    document.querySelectorAll('.slide-tab').forEach((tab) => {
+        tab.classList.toggle('active', tab === sketchEngraveTab ? Boolean(mode) : tab.dataset.tab === tabCfg.id);
+    });
+    const selectedMode = mode ? `${TAB_CONFIG[mode].label} 선택됨. ` : '';
+    sketchEngraveTab.setAttribute('aria-label', `스케치 | 각인. ${selectedMode}${TAB_CONFIG[target].label} 열기`);
     document.querySelectorAll('.dot').forEach((d) => d.classList.toggle('active', Number(d.dataset.idx) === clampedIdx));
 
-    if (tabCfg.showAdjustList) refreshPartDots();
-    if (deferPreview) renderDynamicControlSliders();
+    const partPage = (previousTab === 'engrave') !== isEngrave ? updatePartPages(isEngrave) : null;
+    if (tabCfg.showAdjustList) refreshPartDots(partPage);
+    if (deferPreview) syncUIWithCurrentPart();
     renderStampLayerRows();
     syncImageControlAvailability();
     syncEraserSizeByTab();
@@ -270,11 +322,7 @@ function goToSlide(idx) {
     syncPartToggles();
 
     const activeColor = tabCfg.id === 'stamp' ? state.stampColor : state.engraveColor;
-    els.svgColorPicker.value = activeColor;
-    els.svgColorHex.textContent = activeColor;
-    document.querySelectorAll('.swatch-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.col.toLowerCase() === activeColor);
-    });
+    syncInkColor(activeColor);
 
     setPreviewBusy(deferPreview);
     if (!deferPreview) {
@@ -465,7 +513,7 @@ document.querySelectorAll('.slide-tab, .dot').forEach((btn) => {
     });
 });
 
-document.querySelectorAll('.part-chip').forEach((chip) => {
+partChips.forEach((chip) => {
     chip.addEventListener('click', (e) => {
         if (e.target.tagName === 'INPUT') return;
         state.currentPart = chip.dataset.part;
@@ -485,10 +533,12 @@ document.querySelectorAll('.part-enable').forEach((chk) => {
     });
 });
 
-document.querySelectorAll('.swatch-btn').forEach((btn) => {
-    btn.addEventListener('click', () => setInkColor(btn.dataset.col));
+inkSwatches.forEach((btn) => {
+    btn.addEventListener('click', () => {
+        inkTemporaryColors[state.currentTab]?.clearSelection();
+        setInkColor(btn.dataset.col);
+    });
 });
-els.svgColorPicker.addEventListener('input', (e) => setInkColor(e.target.value));
 
 function setEraserMode(enabled) {
     state.eraserMode = enabled;
@@ -522,6 +572,10 @@ document.querySelectorAll('#eraserSection .step-tri-btn').forEach((btn) => {
     });
 });
 els.eraserUndoBtn.addEventListener('click', undoErase);
+els.eraserRedoBtn.addEventListener('click', redoInkErase);
+els.eraserResetBtn.addEventListener('click', resetInkErase);
+els.engraveCanvas.addEventListener('faceline:engrave-redrawn', syncInkEraseHistoryButtons);
+els.stampCanvas.addEventListener('faceline:stamp-redrawn', syncInkEraseHistoryButtons);
 
 function syncAiButton() {
     const enabled = isAiOptimized(state.currentTab);
@@ -529,27 +583,36 @@ function syncAiButton() {
     els.aiOptimize.setAttribute('aria-pressed', String(enabled));
 }
 
+function setColoringOptimization(enabled) {
+    const previous = isAiOptimized('coloring');
+    const wasPending = !coloringRefreshBtn.hidden;
+    setAiOptimization('coloring', enabled);
+    coloringDirty = true;
+    if (syncColoringPreview()) return true;
+    setAiOptimization('coloring', previous);
+    coloringRefreshBtn.hidden = !wasPending;
+    return false;
+}
+
 els.aiOptimize.addEventListener('click', () => {
     if (!state.sourceCanvasSafe) return alert('먼저 사진을 선택해 주세요.');
 
     const tab = state.currentTab;
     const enabled = !isAiOptimized(tab);
-    setAiOptimization(tab, enabled);
     if (tab === 'coloring') {
-        const wasPending = !coloringRefreshBtn.hidden;
-        coloringDirty = true;
-        if (!syncColoringPreview()) {
-            setAiOptimization(tab, !enabled);
-            coloringRefreshBtn.hidden = !wasPending;
-        }
+        setColoringOptimization(enabled);
+        syncAiButton();
         updateDimensionDisplay();
-    } else if (tab === 'stamp') {
+        return;
+    }
+
+    setAiOptimization(tab, enabled);
+    if (tab === 'stamp') {
         renderStampPreview(updateDimensionDisplay);
     } else if (tab === 'engrave') {
         syncPendingSketchIfNeeded(processCallbacks);
         renderEngravePreview(true, processCallbacks.onStampUpdate);
         syncUIWithCurrentPart();
-        renderEngraveThreshSlider();
     } else {
         processImage({ ...processCallbacks, forceFullPipeline: true });
         syncUIWithCurrentPart();
@@ -559,6 +622,13 @@ els.aiOptimize.addEventListener('click', () => {
 
 // 기본값 초기화 (모든 탭에서 즉각 원본/기본값으로 복원 및 전체 파이프라인 갱신)
 els.reset.addEventListener('click', () => {
+    if (state.currentTab === 'coloring') {
+        if (setColoringOptimization(false)) resetCanvasZoom();
+        syncAiButton();
+        updateDimensionDisplay();
+        return;
+    }
+
     partMaskPreview.clearSelection();
     resetControlMaskSizes(state.currentTab);
     clearAiOptimizations(state.currentTab);
@@ -569,12 +639,14 @@ els.reset.addEventListener('click', () => {
     if (state.currentTab === 'stamp') {
         state.stampErased = null;
         state.stampEraseHistory = [];
+        state.stampEraseRedo = [];
         state.stampLayers = Array.of();
         ensureImageStampLayer();
         state.activeStampLayerId = state.stampLayers.at(0).id;
         state.stampInvert = false;
         els.stampInvertBtn.classList.remove('active');
         state.stampColor = '#000000';
+        inkTemporaryColors.stamp.clearSelection();
         renderStampLayerRows();
         renderStampPreview(updateDimensionDisplay);
         return;
@@ -585,17 +657,11 @@ els.reset.addEventListener('click', () => {
         state.svgThresh = ENGRAVE_SLIDER.defaultValue;
         state.engraveErased = null;
         state.engraveEraseHistory = [];
+        state.engraveEraseRedo = [];
         syncPartToggles();
         syncUIWithCurrentPart();
-        renderEngraveThreshSlider();
+        inkTemporaryColors.engrave.clearSelection();
         setInkColor('#000000', true);
-        return;
-    }
-
-    if (state.currentTab === 'coloring') {
-        coloringDirty = true;
-        syncColoringPreview();
-        updateDimensionDisplay();
         return;
     }
 
@@ -647,7 +713,7 @@ const regionEditor = initRegionEditor({
 regionEditor.sync();
 
 // 하위 UI 모듈 이벤트 연결 및 초기 실행
-initViewportEvents({ onGoToSlide: goToSlide, onRenderStampRows: renderStampLayerRows });
+initViewportEvents({ onRenderStampRows: renderStampLayerRows });
 initStampUIEvents();
 els.stampLayerList.addEventListener('faceline:stamp-layers-changed', syncImageControlAvailability);
 initExportEvents();

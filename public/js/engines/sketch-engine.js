@@ -327,6 +327,7 @@ export function redrawSketchAndEngraveFromGray(onStampUpdate = null) {
 
     state.engraveGray = new Uint8ClampedArray(state.lastSketchGray);
     state.engraveEraseHistory = [];
+    state.engraveEraseRedo = [];
     const angle = state.photoPartConfigs.all.angle;
     if (engraveGeometry?.photo !== state.sourceCanvasSafe || engraveGeometry.width !== w ||
         engraveGeometry.height !== h || engraveGeometry.angle !== angle) state.engraveErased = null;

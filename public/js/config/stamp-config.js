@@ -1,19 +1,19 @@
 export const SHAPE_NAMES = {
-    circle:    '원형',
-    ovalH:     '타원형(가로)',
-    ovalV:     '타원형(세로)',
-    rect:      '사각형',
-    roundRect: '둥근 사각형',
+    circle:    '원',
+    ovalH:     '타원 가로',
+    ovalV:     '타원 세로',
+    rect:      '사각',
+    roundRect: '둥근 사각',
     diamond:   '마름모',
-    hexagon:   '육각형',
-    octagon:   '팔각형',
-    cloud:     '구름형',
+    hexagon:   '육각',
+    octagon:   '팔각',
+    cloud:     '구름',
     star:      '별',
-    badge:     '톱니배지',
-    flower:    '꽃잎형',
-    ticket:    '티켓형',
+    badge:     '톱니 배지',
+    flower:    '꽃잎',
+    ticket:    '티켓',
     heart:     '하트',
-    shield:    '방패형'
+    shield:    '방패'
 };
 
 export const STAMP_FONTS = [

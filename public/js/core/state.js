@@ -52,8 +52,10 @@ export const state = {
     stampEraserSize: 12,
     sketchEraseHistory: [],
     engraveEraseHistory: [],
+    engraveEraseRedo: [],
     engraveErased: null,
     stampEraseHistory: [],
+    stampEraseRedo: [],
     stampErased: null,
 
     // 마스크 캐시

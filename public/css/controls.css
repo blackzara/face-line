@@ -28,6 +28,14 @@
     cursor: default;
 }
 
+.adjustment-tools {
+    --part-button-height: 31px;
+}
+
+.adjustment-tools .nav-tri-btn {
+    height: var(--part-button-height);
+}
+
 .part-wrap {
     display: flex;
     flex-direction: column;
@@ -65,6 +73,7 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
+    height: var(--part-button-height);
     padding: 6px 4px;
     border-radius: 8px;
     font-size: 0.78rem;
@@ -132,6 +141,10 @@
 
 .controls-slider::-webkit-scrollbar {
     display: none;
+}
+
+.container:is([data-tab="photo"], [data-tab="sketch"]) .controls-slider {
+    min-height: 60px;
 }
 
 .controls-slider > .control-chip-card {
@@ -269,13 +282,6 @@ input[type="range"] {
     gap: 8px;
 }
 
-.svg-slider-box {
-    flex: 1 1 220px;
-    background: #ffffff;
-    border-radius: 7px;
-    padding: 6px 10px;
-}
-
 .svg-color-box {
     display: flex;
     align-items: center;
@@ -284,8 +290,12 @@ input[type="range"] {
     flex-wrap: wrap;
 }
 
-#inkColorPalette {
-    margin-top: 8px;
+.ink-toolbar,
+.coloring-palette {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
 }
 
 .container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls {
@@ -298,27 +308,144 @@ input[type="range"] {
     box-shadow: none;
 }
 
-.container:is([data-tab="engrave"], [data-tab="stamp"]) .ink-tools {
+.container[data-slide-controls] .editor-controls {
+    position: relative;
+    height: var(--control-panel-height);
+    overflow: hidden auto;
+    scrollbar-width: none;
+    scroll-snap-type: y mandatory;
+}
+
+.container[data-slide-controls] .control-panel-page {
+    position: relative;
+    min-height: var(--control-panel-height);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+}
+
+.container[data-tab="engrave"] .ink-tools {
+    display: grid;
+    gap: 3px;
+    padding-block: 5px 23px;
+}
+
+.ink-toolbar {
+    gap: 3px;
+}
+
+.ink-toolbar > .coloring-history {
+    justify-self: center;
+}
+
+.container[data-tab="stamp"] .ink-tools {
     display: contents;
 }
 
-.container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls
-    :is(#inkColorPalette, #eraserSection, #svgThreshBox, .adjustment-tools, #svgSection) {
+.container[data-tab="stamp"][data-slide-controls] .ink-tools {
+    display: grid;
+    align-content: center;
+    gap: 4px;
+    padding-bottom: 24px;
+}
+
+.container[data-tab="engrave"] :where(.ink-tools, .engrave-adjustment-page),
+.container[data-tab="stamp"] :where(.ink-toolbar, #eraserSection, #svgSection) {
     margin: 0;
-    padding: 12px;
+    padding: var(--ink-panel-padding, 12px);
     border: 0;
     border-radius: 14px;
     background: var(--card);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
-.container:is([data-tab="engrave"], [data-tab="stamp"]) #inkColorPalette {
-    justify-content: flex-start;
+.engrave-adjustment-page {
+    display: contents;
+}
+
+.control-panel-arrow {
+    display: none;
+}
+
+.container[data-tab="engrave"] .engrave-adjustment-page {
+    display: block;
+    padding-block: 30px 6px;
+}
+
+.container[data-tab="engrave"][data-slide-controls] :is(.engrave-panel-next, .engrave-panel-prev),
+.container[data-tab="stamp"][data-slide-controls] :is(.stamp-panel-next, .stamp-panel-prev) {
+    position: absolute;
+    inset-inline: 0;
+    display: inline-grid;
+    place-items: center;
+    width: 54px;
+    height: 18px;
+    margin-inline: auto;
+}
+
+.control-panel-next {
+    bottom: 3px;
+}
+
+.control-panel-prev {
+    top: 3px;
+}
+
+.container[data-tab="stamp"] .ink-toolbar {
+    padding-block: 8px;
+}
+
+.container[data-tab="stamp"] #eraserSection {
+    padding-block: 6px;
+}
+
+.container[data-tab="stamp"][data-slide-controls] :is(.ink-toolbar, #eraserSection) {
+    padding-block: 0;
+}
+
+.container[data-tab="stamp"] #svgSection {
+    min-height: var(--control-panel-height);
+    align-content: center;
+}
+
+.container[data-tab="stamp"][data-slide-controls] #svgSection {
+    height: var(--control-panel-height);
+    padding-block: 26px 6px;
+}
+
+#inkColorPalette,
+.coloring-color-controls {
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+#inkColorPalette .svg-color-box {
+    width: max-content;
+    min-width: 100%;
+    flex-wrap: nowrap;
+    justify-content: center;
+    padding-block: 2px;
+}
+
+.container[data-tab="engrave"] .eraser-section {
+    margin: 0;
+}
+
+.container:is([data-tab="photo"], [data-tab="sketch"]) .editor-controls,
+.container[data-tab="engrave"] :is(.ink-tools, .engrave-adjustment-page) {
+    min-height: var(--control-panel-height);
+    align-content: center;
 }
 
 .container:is([data-tab="engrave"], [data-tab="stamp"]) .eraser-box {
     padding: 0;
     flex-wrap: wrap;
+}
+
+@media (max-height: 700px) {
+    .container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls {
+        --ink-panel-padding: 5px 8px;
+        gap: 4px;
+    }
 }
 
 .swatch-btn {
@@ -330,34 +457,28 @@ input[type="range"] {
     padding: 0;
 }
 
-.swatch-btn.active {
+.swatch-btn:is(.active, [aria-pressed="true"]) {
     border-color: #2563eb;
     transform: scale(1.15);
     box-shadow: 0 0 0 2px #bfdbfe;
 }
 
 .coloring-swatches {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
+    display: contents;
 }
 
 .coloring-palette {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    justify-content: stretch;
-    margin-bottom: 8px;
+    margin-bottom: 18px;
+}
+
+.coloring-palette > .coloring-history {
+    justify-self: center;
 }
 
 .coloring-history {
     display: flex;
     flex: 0 0 auto;
     gap: 4px;
-}
-
-.coloring-history-label {
-    white-space: nowrap;
 }
 
 .coloring-history-btn {
@@ -378,7 +499,8 @@ input[type="range"] {
     cursor: default;
 }
 
-.coloring-history-btn svg {
+.coloring-history-btn svg,
+.eraser-toggle-btn svg {
     width: 18px;
     height: 18px;
     fill: none;
@@ -388,19 +510,35 @@ input[type="range"] {
     stroke-linejoin: round;
 }
 
+.editor-controls {
+    --control-panel-height: 150px;
+    --tool-button-width: 58px;
+    --tool-button-height: 56px;
+}
+
 .container[data-tab="coloring"] .editor-controls {
-    --coloring-tool-width: 58px;
+    --tool-button-width: 78px;
+    --tool-button-height: 78px;
     --coloring-control-gap: 8px;
     --coloring-slider-columns: 4.4em minmax(0, 1fr) 3.5em;
+    min-height: calc(var(--control-panel-height) + var(--action-panel-height) + var(--panel-gap));
+    align-content: start;
+}
+
+@media (max-width: 360px) {
+    .container[data-tab="coloring"] .editor-controls {
+        --coloring-control-gap: 6px;
+        --coloring-slider-columns: 3.3em minmax(0, 1fr) 3em;
+    }
 }
 
 .coloring-brush-tools {
     display: grid;
-    grid-template-columns: var(--coloring-tool-width) minmax(0, 1fr);
-    grid-template-rows: repeat(2, minmax(26px, auto));
+    grid-template-columns: var(--tool-button-width) minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(28px, auto));
     align-items: center;
-    gap: 4px var(--coloring-control-gap);
-    margin-bottom: 10px;
+    gap: 12px;
+    margin-bottom: 6px;
     font-size: 0.75rem;
     font-weight: 700;
     color: #334155;
@@ -448,11 +586,16 @@ input[type="range"] {
 .coloring-tool-picker summary {
     justify-content: center;
     height: 100%;
-    min-height: 56px;
+    min-height: var(--tool-button-height);
 }
 
 #coloringToolIcon {
     display: flex;
+}
+
+#coloringToolIcon > svg {
+    width: 30px;
+    height: 30px;
 }
 
 .coloring-tool-picker .coloring-tool-chevron {
@@ -480,7 +623,8 @@ input[type="range"] {
     border-color: transparent;
 }
 
-.coloring-tool-picker svg {
+.coloring-tool-picker svg,
+.container[data-tab="stamp"] .eraser-toggle-btn svg {
     width: 19px;
     height: 19px;
     fill: none;
@@ -522,54 +666,76 @@ input[type="range"] {
     color: var(--muted);
 }
 
-.coloring-color-controls,
-.coloring-color-picker,
-.coloring-color-presets {
+.coloring-color-controls {
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    padding-block: 4px;
+}
+
+.coloring-color-controls :is(.swatch-btn, .coloring-current-color, .palette-color-hex),
+.temporary-colors {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.temporary-colors {
     display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
+    gap: inherit;
 }
 
-.coloring-color-controls,
-.coloring-color-presets {
-    flex-wrap: wrap;
+.temporary-colors .temporary-color-slot {
+    width: 22px;
+    height: 22px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: var(--card);
+    cursor: pointer;
 }
 
-.coloring-color-picker span,
-.coloring-color-presets span {
+.coloring-color-controls .coloring-current-color,
+#inkColorPalette #svgColorPicker {
+    width: 24px;
+    height: 24px;
+}
+
+.temporary-colors .temporary-color-slot[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px #bfdbfe;
+}
+
+@media (max-width: 360px) {
+    .coloring-color-controls,
+    #inkColorPalette .svg-color-box {
+        gap: 2px;
+    }
+
+    .coloring-color-controls .swatch-btn,
+    #inkColorPalette .swatch-btn,
+    .temporary-colors .temporary-color-slot {
+        width: 20px;
+        height: 20px;
+    }
+
+    .coloring-color-controls .coloring-current-color,
+    #inkColorPalette #svgColorPicker {
+        width: 22px;
+    }
+
+    .coloring-color-controls .palette-color-hex,
+    #inkColorPalette .palette-color-hex {
+        font-size: 11px;
+    }
+}
+
+.palette-color-hex {
     font-size: 12px;
     font-weight: 700;
     color: #334155;
 }
 
-#coloringColorHex {
+.palette-color-hex {
     color: #475569;
-}
-
-@media (max-width: 800px) {
-    .coloring-color-controls {
-        display: contents;
-    }
-
-    .coloring-color-presets {
-        grid-column: 1 / -1;
-    }
-}
-
-.coloring-swatch {
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: 2px solid #cbd5e1;
-    border-radius: 50%;
-    cursor: pointer;
-}
-
-.coloring-swatch[aria-pressed="true"] {
-    border-color: #2563eb;
-    transform: scale(1.15);
-    box-shadow: 0 0 0 2px #bfdbfe;
 }
 
 input[type="color"] {
@@ -592,22 +758,33 @@ input[type="color"] {
 .btn-add-stamp {
     padding: 5px 11px;
     border-radius: 6px;
-    border: none;
-    background: #2563eb;
-    color: #ffffff;
     font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
 }
 
+.btn-add-stamp:disabled {
+    background: var(--control-disabled-bg);
+    border-color: var(--border);
+    color: var(--muted);
+    cursor: default;
+}
+
 .stamp-layer-list {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;
     padding-top: 6px;
     border-top: 1px dashed var(--border);
     width: 100%;
+}
+
+.container[data-tab="stamp"][data-slide-controls] .stamp-layer-list {
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
 }
 
 .stamp-layer-row {
@@ -639,9 +816,31 @@ input[type="color"] {
     color: #1e293b;
 }
 
-.stamp-border-main,
 .stamp-text-main {
     flex-wrap: wrap;
+}
+
+.stamp-border-main {
+    --stamp-border-control-height: 20px;
+    --stamp-border-row-gap: 4px;
+    display: grid;
+    grid-template-columns: minmax(60px, max-content) minmax(0, 1fr) auto;
+}
+
+.stamp-border-sliders {
+    display: grid;
+    gap: var(--stamp-border-row-gap);
+    min-width: 0;
+}
+
+.stamp-border-sliders .stamp-sub-slider {
+    min-height: var(--stamp-border-control-height);
+    padding-top: 0;
+}
+
+.stamp-border-sliders .stamp-sub-slider > .val {
+    padding-inline-start: 4px;
+    text-align: left;
 }
 
 .stamp-layer-actions {
@@ -649,6 +848,17 @@ input[type="color"] {
     align-items: center;
     gap: 6px;
     margin-left: auto;
+}
+
+.stamp-border-main .stamp-layer-actions {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: repeat(2, var(--stamp-border-control-height));
+    gap: var(--stamp-border-row-gap) 10px;
+}
+
+.stamp-border-main .stamp-del-btn {
+    grid-area: 1 / 2;
 }
 
 .stamp-layer-check {
@@ -686,6 +896,136 @@ input[type="color"] {
     padding-top: 2px;
 }
 
+.stamp-slider-label {
+    min-width: 34px;
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.stamp-sub-slider input[type="range"] {
+    flex: 1;
+    min-width: 60px;
+}
+
+.stamp-sub-slider > .val {
+    min-width: 46px;
+    font-size: 0.75rem;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.stamp-image-title {
+    white-space: nowrap;
+}
+
+.stamp-border-title {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 3px;
+    line-height: 1.2;
+}
+
+.stamp-border-title > :last-child {
+    white-space: pre;
+}
+
+.stamp-image-main {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+}
+
+.stamp-image-main .stamp-sub-slider {
+    min-width: 0;
+    padding-top: 0;
+}
+
+.stamp-image-main .stamp-slider-label {
+    min-width: auto;
+}
+
+.stamp-image-main .stamp-sub-slider > .val {
+    padding-inline-start: 4px;
+    text-align: left;
+}
+
+@media (max-width: 520px) {
+    .stamp-border-main {
+        grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) auto;
+    }
+
+    .stamp-border-sliders .stamp-sub-slider {
+        gap: 3px;
+    }
+
+    .stamp-border-sliders .stamp-slider-label {
+        min-width: auto;
+    }
+
+    .stamp-border-sliders input[type="range"] {
+        min-width: 25px;
+    }
+
+    .stamp-border-sliders .step-tri-btn {
+        width: 16px;
+    }
+
+    .stamp-border-sliders .val {
+        min-width: 39px;
+        font-size: 0.7rem;
+    }
+}
+
+@media (max-width: 420px) {
+    .stamp-border-main {
+        grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) auto;
+        column-gap: 4px;
+    }
+
+    .stamp-border-title {
+        font-size: 0.75rem;
+    }
+
+    .stamp-layer-row:has(> :is(.stamp-image-main, .stamp-border-main)) {
+        padding-inline: 4px;
+    }
+
+    .stamp-image-main,
+    .stamp-image-main .stamp-sub-slider,
+    .stamp-image-main .stamp-layer-check {
+        gap: 2px;
+    }
+
+    .stamp-image-title {
+        font-size: 0.75rem;
+    }
+
+    .stamp-image-main input[type="range"] {
+        min-width: 22px;
+    }
+
+    .stamp-image-main .step-tri-btn {
+        width: 16px;
+    }
+
+    .stamp-image-main .stamp-sub-slider > .val {
+        min-width: 39px;
+        font-size: 0.7rem;
+    }
+
+    .stamp-image-main .stamp-center-btn {
+        padding-inline: 3px;
+    }
+}
+
+@media (max-width: 360px) {
+    .stamp-border-sliders .stamp-sub-slider {
+        gap: 2px;
+    }
+}
+
 .stamp-center-btn {
     padding: 3px 8px;
     border-radius: 5px;
@@ -718,18 +1058,9 @@ input[type="color"] {
     color: #b91c1c;
 }
 
-@media (hover: hover) {
-    .stamp-del-btn:hover {
-        color: #b91c1c;
-    }
-}
-
 .stamp-select {
     padding: 4px 6px;
     border-radius: 6px;
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    color: #1e293b;
     font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
@@ -738,19 +1069,10 @@ input[type="color"] {
 .stamp-chip {
     padding: 4px 9px;
     border-radius: 6px;
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    color: #334155;
     font-size: 0.78rem;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
-}
-
-.stamp-chip.active {
-    background: #2563eb;
-    color: #ffffff;
-    border-color: #2563eb;
 }
 
 .stamp-text-input {
@@ -763,8 +1085,7 @@ input[type="color"] {
     color: #1e293b;
 }
 
-.eraser-section,
-#svgThreshBox {
+.eraser-section {
     margin-top: 8px;
 }
 
@@ -792,16 +1113,18 @@ input[type="color"] {
 }
 
 .eraser-toggle-btn {
-    padding: 5px 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: var(--tool-button-width);
+    min-height: var(--tool-button-height);
+    padding: 4px;
     border-radius: 6px;
     border: 1px solid #cbd5e1;
     background: #f8fafc;
     color: #1e293b;
-    font-size: 0.8rem;
-    font-weight: 700;
     cursor: pointer;
-    white-space: nowrap;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
 
 .eraser-toggle-btn.active {
@@ -811,14 +1134,11 @@ input[type="color"] {
     box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3);
 }
 
-.eraser-undo-btn {
-    padding: 5px 8px;
-    border-radius: 6px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #475569;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
+.container[data-tab="stamp"] .eraser-toggle-btn {
+    border-radius: 8px;
+}
+
+.container[data-tab="engrave"] .eraser-toggle-btn svg {
+    width: 26px;
+    height: 26px;
 }

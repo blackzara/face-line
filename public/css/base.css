@@ -8,6 +8,7 @@
     --button-hover-bg: #f1f5f9;
     --button-pressed-bg: #dbeafe;
     --control-disabled-bg: #f1f5f9;
+    --panel-gap: 10px;
 }
 
 * {
@@ -18,15 +19,17 @@
 }
 
 body {
+    --page-padding: 12px;
     background: var(--bg);
     color: var(--text);
-    padding: 12px;
+    padding: var(--page-padding);
     display: flex;
     flex-direction: column;
     align-items: center;
 }
 
 .container {
+    --action-panel-height: 42px;
     max-width: 1080px;
     width: 100%;
 }
@@ -37,12 +40,56 @@ body {
     border-radius: 14px;
     padding: 14px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-    margin-bottom: 10px;
+    margin-bottom: var(--panel-gap);
 }
 
 .export-panel {
     padding-block: 8px;
     margin-bottom: 0;
+}
+
+@media screen and (hover: hover) and (pointer: fine) {
+    #appContainer {
+        --fit-export-panel: 1;
+        min-height: calc(100dvh - 2 * var(--page-padding));
+        display: flex;
+        flex-direction: column;
+    }
+
+    #appContainer[data-tab="stamp"]:not([data-slide-controls]) {
+        --fit-stamp-panel: 1;
+    }
+
+    #appContainer[data-tab="stamp"]:not([data-slide-controls]) .editor-controls {
+        gap: 4px;
+        margin-bottom: 6px;
+    }
+
+    #appContainer[data-tab="stamp"]:not([data-slide-controls]) .ink-toolbar {
+        padding-block: 3px;
+    }
+
+    #appContainer[data-tab="stamp"]:not([data-slide-controls]) #eraserSection {
+        padding-block: 2px;
+    }
+
+    #appContainer[data-tab="stamp"]:not([data-slide-controls]) #svgSection {
+        min-height: var(--stamp-desktop-panel-min-height, 150px);
+        padding-block: 4px;
+    }
+
+    .export-panel {
+        margin-top: auto;
+    }
+
+    #appContainer[data-tab="stamp"]:not([data-slide-controls]) .export-panel {
+        margin-top: 0;
+    }
+
+    .export-panel .download-bar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .paper-options {
@@ -221,7 +268,10 @@ body {
 
 .btn,
 .part-chip,
-.control-chip-card {
+.control-chip-card,
+.stamp-select,
+.btn-add-stamp,
+.stamp-chip {
     border: 1px solid #cbd5e1;
     background: var(--card);
     color: var(--text);
@@ -242,7 +292,8 @@ body {
 
 .btn.active,
 .part-chip.active,
-.control-chip-card.active {
+.control-chip-card.active,
+.stamp-chip.active {
     background: #eff6ff;
     color: #1d4ed8;
     border-color: var(--accent);
@@ -272,37 +323,37 @@ body {
     opacity: 1;
 }
 
-.container[data-has-photo="false"] :is(.swatch-btn, .coloring-swatch):disabled {
+.container[data-has-photo="false"] .swatch-btn:disabled {
     background-color: var(--control-disabled-bg) !important;
     transform: none;
 }
 
 @media (hover: hover) {
-    :is(button, summary, input[type="color"], .file-upload-btn, .part-chip, .control-chip-card, .stamp-layer-row,
+    :is(button, summary, input[type="color"], .file-upload-btn, .part-chip, .control-chip-card, .stamp-layer-row, .stamp-select,
         .photo-action-buttons .bg-remove-chip:has(.region-trigger), .png-save-row):hover:not(:disabled, :active):not(:where(
         .disabled, [aria-disabled="true"],
         .bg-remove-chip:has(.region-trigger:disabled), .region-trigger, .png-save-row > button,
-        .swatch-btn, .coloring-swatch, .dot, .mini-dot, .control-label
+        .swatch-btn, .dot, .mini-dot, .control-label
     )) {
         background-color: var(--button-hover-bg);
     }
 
-    :is(.swatch-btn, .coloring-swatch, .dot, .mini-dot):hover:not(:disabled, :focus-visible) {
+    :is(.swatch-btn, .dot, .mini-dot):hover:not(:disabled, :focus-visible) {
         outline: 3px solid var(--button-hover-bg);
         outline-offset: 2px;
     }
 }
 
-:is(button, summary, input[type="color"], .file-upload-btn, .part-chip, .control-chip-card, .stamp-layer-row,
+:is(button, summary, input[type="color"], .file-upload-btn, .part-chip, .control-chip-card, .stamp-layer-row, .stamp-select,
     .photo-action-buttons .bg-remove-chip:has(.region-trigger), .png-save-row):active:not(:disabled):not(:where(
     .disabled, [aria-disabled="true"],
     .bg-remove-chip:has(.region-trigger:disabled), .region-trigger, .png-save-row > button,
-    .swatch-btn, .coloring-swatch, .dot, .mini-dot, .control-label
+    .swatch-btn, .dot, .mini-dot, .control-label
 )) {
     background-color: var(--button-pressed-bg);
 }
 
-:is(.swatch-btn, .coloring-swatch, .dot, .mini-dot):active:not(:disabled) {
+:is(.swatch-btn, .dot, .mini-dot):active:not(:disabled) {
     outline: 3px solid var(--button-pressed-bg);
     outline-offset: 2px;
 }

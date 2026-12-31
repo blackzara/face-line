@@ -199,12 +199,13 @@ export function startEraseAt(clientX, clientY, touch = false) {
         if (!coloringStroke) return false;
     } else {
         const gray = tab === 'stamp' ? state.stampGray : (tab === 'engrave' ? state.engraveGray : state.lastSketchGray);
-        const history = tab === 'stamp' ? state.stampEraseHistory : (tab === 'engrave' ? state.engraveEraseHistory : state.sketchEraseHistory);
-        if (!gray) return false;
+        if (!gray || (tab === 'stamp' && !state.stampMeta)) return false;
 
+        const inkHistory = getInkEraseHistory(tab);
+        const history = inkHistory?.undo ?? state.sketchEraseHistory;
         if (history.length >= 15) history.shift();
-        if (tab === 'stamp') history.push(state.stampErased?.slice() ?? null);
-        else history.push(tab === 'engrave' ? { gray: gray.slice(), erased: state.engraveErased?.slice() ?? null } : gray.slice());
+        history.push(inkHistory ? captureInkErase(tab) : gray.slice());
+        if (inkHistory) inkHistory.redo.length = 0;
     }
 
     isErasing = true;
@@ -235,26 +236,70 @@ export function getIsErasing() {
     return isErasing;
 }
 
+function getInkEraseHistory(tab) {
+    if (tab === 'engrave') return { undo: state.engraveEraseHistory, redo: state.engraveEraseRedo, erased: state.engraveErased };
+    if (tab === 'stamp') return { undo: state.stampEraseHistory, redo: state.stampEraseRedo, erased: state.stampErased };
+    return null;
+}
+
+export function syncInkEraseHistoryButtons() {
+    const history = getInkEraseHistory(state.currentTab);
+    const available = Boolean(state.sourceCanvasSafe && history);
+    els.eraserUndoBtn.disabled = !available || !history.undo.length;
+    els.eraserRedoBtn.disabled = !available || !history.redo.length;
+    els.eraserResetBtn.disabled = !available || !(history.erased || history.undo.length || history.redo.length);
+}
+
+function captureInkErase(tab) {
+    return tab === 'stamp'
+        ? { erased: state.stampErased?.slice() ?? null }
+        : { gray: state.engraveGray.slice(), erased: state.engraveErased?.slice() ?? null };
+}
+
+function restoreInkErase(tab, { gray, erased }) {
+    if (tab === 'stamp') {
+        state.stampErased = erased;
+        renderStampPreview();
+    } else {
+        state.engraveGray = gray;
+        state.engraveErased = erased;
+        renderEngravePreview(true, () => renderStampPreview());
+    }
+    syncInkEraseHistoryButtons();
+}
+
+function stepInkErase(tab, from, to) {
+    if (!from.length) return;
+    endErase();
+    to.push(captureInkErase(tab));
+    restoreInkErase(tab, from.pop());
+}
+
+export function resetInkErase() {
+    const tab = state.currentTab;
+    const history = getInkEraseHistory(tab);
+    if (!history || !state.sourceCanvasSafe) return;
+    endErase();
+    history.undo.length = history.redo.length = 0;
+    const gray = tab === 'engrave' ? state.lastSketchGray?.slice() ?? null : null;
+    restoreInkErase(tab, { gray, erased: null });
+}
+
+export function redoInkErase() {
+    const tab = state.currentTab;
+    const history = getInkEraseHistory(tab);
+    if (history) stepInkErase(tab, history.redo, history.undo);
+}
+
 export function undoErase() {
     const tab = state.currentTab;
     if (tab === 'coloring') {
         undoColoringStroke(els.coloringCanvas);
         return;
     }
-    if (tab === 'stamp') {
-        if (state.stampGray && state.stampEraseHistory.length) {
-            state.stampErased = state.stampEraseHistory.pop();
-            renderStampPreview();
-        }
-        return;
-    }
-    if (tab === 'engrave') {
-        if (state.engraveEraseHistory.length) {
-            const { gray, erased } = state.engraveEraseHistory.pop();
-            state.engraveGray = gray;
-            state.engraveErased = erased;
-            renderEngravePreview(true, () => renderStampPreview());
-        }
+    const history = getInkEraseHistory(tab);
+    if (history) {
+        stepInkErase(tab, history.undo, history.redo);
         return;
     }
     if (tab === 'sketch' && state.sketchEraseHistory.length) {

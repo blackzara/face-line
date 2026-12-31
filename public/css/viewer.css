@@ -58,11 +58,14 @@
     min-width: 0;
     gap: 5px;
     flex-wrap: wrap;
+    padding: 3px;
+    border-radius: 8px;
+    background: #e9eef5;
 }
 
 .slide-tab {
     border: 1px solid #cbd5e1;
-    background: transparent;
+    background: #fff;
     padding: 5px 10px;
     border-radius: 6px;
     font-size: 0.8rem;
@@ -77,6 +80,22 @@
     border-color: var(--accent);
     color: var(--accent);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.slide-tab-modes.active {
+    background: #fff;
+    color: var(--muted);
+}
+
+.slide-tab-modes [data-mode] {
+    padding: 2px 3px;
+    border-radius: 3px;
+}
+
+.slide-tab-modes[data-mode="sketch"] [data-mode="sketch"],
+.slide-tab-modes[data-mode="engrave"] [data-mode="engrave"] {
+    background: #dbeafe;
+    color: var(--accent);
 }
 
 .preview-mode-buttons {
@@ -133,6 +152,7 @@
 }
 
 .slider-viewport {
+    --image-view-height: max(280px, 56vh);
     position: relative;
     width: 100%;
     overflow: hidden;
@@ -219,7 +239,6 @@
 .slider-track {
     display: flex;
     width: 100%;
-    transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .slide-item {
@@ -231,7 +250,7 @@
 
 .canvas-wrap {
     width: 100%;
-    min-height: 280px;
+    height: var(--image-view-height);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -253,24 +272,23 @@ canvas {
 
 #stampCanvas {
     width: 100%;
-    height: 56vh;
-    max-height: 56vh;
+    height: 100%;
     display: block;
 }
 
 .slide-dots-row {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
     margin-top: 8px;
-    gap: 8px;
 }
 
 .slide-dots {
     display: flex;
     justify-content: center;
     align-items: center;
-    gap: 5px;
+    gap: 8px;
+    margin-inline-start: 12px;
+    padding-block: 7px;
+    touch-action: pan-y pinch-zoom;
+    user-select: none;
 }
 
 @media (max-width: 520px) {
@@ -288,6 +306,21 @@ canvas {
 
     .slide-tab {
         padding-inline: 5px;
+    }
+}
+
+@media (max-width: 360px) {
+    .slide-header {
+        margin-inline: -5px;
+    }
+
+    .slide-header > .file-upload-btn {
+        padding-inline: 6px;
+    }
+
+    .slide-tab,
+    .slide-tab-modes [data-mode] {
+        padding-inline: 2px;
     }
 }
 
@@ -313,7 +346,6 @@ canvas {
     opacity: 0.45;
 }
 
-.canvas-actions,
 .image-dimensions-row {
     display: flex;
     align-items: center;
@@ -326,7 +358,11 @@ canvas {
 .photo-action-buttons {
     display: flex;
     align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
     gap: 4px;
+    min-height: var(--action-panel-height);
+    padding-block: 8px;
 }
 
 .image-dimensions-row {
@@ -340,7 +376,7 @@ canvas {
     margin-inline-start: auto;
 }
 
-.canvas-actions > .btn,
+#coloringRefreshBtn,
 .image-dimensions-values > .btn,
 .photo-action-buttons > .btn,
 .photo-action-buttons > .bg-remove-chip {
@@ -351,6 +387,20 @@ canvas {
     border-radius: 5px;
     font-size: 0.74rem;
     white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+    .photo-action-buttons {
+        padding-inline: 8px;
+    }
+
+    .photo-action-buttons > :is(.btn, .bg-remove-chip) {
+        padding-inline: 4px;
+    }
+}
+
+#coloringRefreshBtn {
+    margin-bottom: 8px;
 }
 
 .image-dimensions-values > .unit-toggle-btn {
@@ -437,30 +487,11 @@ canvas {
 }
 
 .vector-canvas-wrap {
-    --image-view-height: max(280px, 56vh);
     position: relative;
-    height: var(--image-view-height);
 }
 
-.vector-canvas-wrap > canvas:first-child {
+.canvas-wrap > canvas:first-child {
     max-height: 100%;
-}
-
-@media (max-width: 640px), (pointer: coarse) and (max-width: 1024px) {
-    .slider-viewport {
-        --mobile-image-height: min(max(280px, 56dvh), var(--mobile-image-budget, 56dvh));
-    }
-
-    .slider-viewport .canvas-wrap {
-        --image-view-height: var(--mobile-image-height);
-        height: var(--image-view-height);
-        min-height: 0;
-    }
-
-    .slider-viewport #stampCanvas {
-        height: var(--mobile-image-height);
-        max-height: 100%;
-    }
 }
 
 .canvas-vector-preview {
@@ -535,8 +566,7 @@ canvas {
     justify-self: end;
 }
 
-.region-editor h2,
-.coloring-history-label {
+.region-editor h2 {
     margin: 0;
     font-size: 0.85rem;
 }

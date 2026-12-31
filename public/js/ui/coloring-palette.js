@@ -4,10 +4,13 @@ import { fillColoringRegion, getColoringHistoryAvailability, redoColoringStroke,
 import { drawColoringBrush, drawColoringToolSample, getColoringBrushDiameter, startColoringBrush } from '../engines/coloring-brush.js';
 import { updateEraserSize } from '../engines/eraser-engine.js';
 import { hideTouchLoupe, showTouchLoupe } from './touch-loupe.js';
+import { initTemporaryColors } from './temporary-colors.js';
 
 export function initColoringPalette(onSelectTool) {
     const swatches = document.getElementById('coloringSwatches');
-    const picker = document.getElementById('coloringColor');
+    const customColors = document.getElementById('coloringCustomColors');
+    const currentColor = document.getElementById('coloringColor');
+    const inkSwatches = document.querySelectorAll('#inkColorPalette .swatch-btn');
     const colorHex = document.getElementById('coloringColorHex');
     const toolPicker = document.getElementById('coloringToolPicker');
     const toolSummary = toolPicker.querySelector('summary');
@@ -35,33 +38,37 @@ export function initColoringPalette(onSelectTool) {
     pointerIcon.className = 'coloring-pointer-icon';
     guide.append(pointerIcon);
     viewport.append(guide);
-    let color = picker.value;
+    let color = inkSwatches[0].dataset.col;
     let tap;
     let stroke;
+    const temporaryColors = initTemporaryColors(customColors, currentColor, selectColor);
 
     function selectColor(next) {
         color = next.toLowerCase();
-        picker.value = color;
+        if (currentColor.value !== color) currentColor.value = color;
         for (const swatch of swatches.children) {
-            swatch.setAttribute('aria-pressed', String(swatch.dataset.color === color));
+            swatch.setAttribute('aria-pressed', String(!temporaryColors.hasSelection && swatch.dataset.color === color));
         }
         colorHex.textContent = color;
     }
 
-    document.querySelectorAll('.svg-color-box .swatch-btn').forEach((sourceSwatch) => {
+    inkSwatches.forEach((sourceSwatch) => {
         const value = sourceSwatch.dataset.col.toLowerCase();
         const swatch = document.createElement('button');
         swatch.type = 'button';
-        swatch.className = 'coloring-swatch';
+        swatch.className = 'swatch-btn';
         swatch.dataset.color = value;
         swatch.style.backgroundColor = value;
         swatch.setAttribute('aria-label', sourceSwatch.title);
         swatch.title = sourceSwatch.title;
-        swatch.addEventListener('click', () => selectColor(value));
+        swatch.addEventListener('click', () => {
+            temporaryColors.clearSelection();
+            selectColor(value);
+        });
         swatches.append(swatch);
     });
+
     selectColor(color);
-    picker.addEventListener('input', () => selectColor(picker.value));
     resetButton.addEventListener('click', () => {
         finishBrush();
         tap = null;

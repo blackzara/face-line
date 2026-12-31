@@ -115,10 +115,12 @@ export function buildStampPath(ctx, shape, cx, cy, rx, ry, inset) {
     }
 }
 
-function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFamily, maxArcAngle, verticalAnchor) {
+function drawCurvedStampText(ctx, txt, { x, y, rx, ry, vertical, bend, fontSize, fontFamily }) {
     const chars = Array.from(txt);
     if (!chars.length) return;
-    const limitAngle = maxArcAngle || (Math.PI * 1.45);
+    const leftVertical = vertical && bend < 0;
+    if (leftVertical) chars.reverse();
+    const limitAngle = Math.PI * 1.35;
     let useFont = fontSize;
     ctx.font = '900 ' + useFont + 'px ' + fontFamily;
 
@@ -127,8 +129,7 @@ function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFa
     const avgR = Math.max(20, (rx + ry) * 0.5);
 
     if (totalArcLen / avgR > limitAngle) {
-        const fitFont = useFont * (limitAngle / (totalArcLen / avgR));
-        useFont = Math.max(10, verticalAnchor ? fitFont : Math.floor(fitFont));
+        useFont = Math.max(10, useFont * limitAngle / (totalArcLen / avgR));
         ctx.font = '900 ' + useFont + 'px ' + fontFamily;
         charWidths = chars.map((ch) => Math.max(useFont * 0.65, ctx.measureText(ch).width * 1.06));
         totalArcLen = charWidths.reduce((a, b) => a + b, 0);
@@ -138,25 +139,21 @@ function drawCurvedStampText(ctx, txt, textPos, cx, cy, rx, ry, fontSize, fontFa
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const clockwise = textPos === 'top';
-    const centerAngle = clockwise ? -Math.PI / 2 : Math.PI / 2;
-
     let accAngle = -totalAngle / 2;
     chars.forEach((ch, idx) => {
         const stepAngle = (charWidths[idx] / Math.max(1, totalArcLen)) * totalAngle;
         const midOffset = accAngle + stepAngle / 2;
         accAngle += stepAngle;
         ctx.save();
-        if (verticalAnchor) {
-            // Keep the center of the arc at the drag position while the bend eases across the center.
-            const { x, y, bend } = verticalAnchor;
-            ctx.translate(x + rx * bend * (Math.cos(midOffset) - 1), y + ry * Math.sin(midOffset));
+        const along = Math.sin(midOffset);
+        const across = bend * (Math.cos(midOffset) - 1);
+        if (vertical) {
+            ctx.translate(x + rx * across, y + ry * along);
             ctx.rotate(Math.PI / 2 + bend * midOffset);
-            if (bend < 0) ctx.scale(-1, -1);
+            if (leftVertical) ctx.scale(-1, -1);
         } else {
-            const theta = clockwise ? centerAngle + midOffset : centerAngle - midOffset;
-            ctx.translate(cx + rx * Math.cos(theta), cy + ry * Math.sin(theta));
-            ctx.rotate(theta + (clockwise ? Math.PI / 2 : -Math.PI / 2));
+            ctx.translate(x + rx * along, y + ry * across);
+            ctx.rotate(-bend * midOffset);
         }
         ctx.fillText(ch, 0, 0);
         ctx.restore();
@@ -184,6 +181,7 @@ export function getStampPreviewPlacement() {
 export function renderStampPreview(onDimensionUpdate = null) {
     if (!els.stampCanvas) return;
     drawStamp(els.stampCanvas);
+    els.stampCanvas.dispatchEvent(new Event('faceline:stamp-redrawn'));
     onDimensionUpdate?.();
 }
 
@@ -207,6 +205,7 @@ function syncStampInk(scalePct) {
     if (!sameGeometry) {
         state.stampErased = null;
         state.stampEraseHistory = [];
+        state.stampEraseRedo = [];
     }
     const layout = ink.slice();
     const optimized = mode === 'off' ? layout : optimizeStampInk(ink, width, height, scalePct, getVisibleAccessoryMask(width, height));
@@ -387,40 +386,28 @@ function drawStamp(canvas) {
 
         textLayers.forEach((tLayer) => {
             const txt = tLayer.text.trim();
+            const isVert = tLayer.textDir === 'vertical';
             const tx = cx + (tLayer.offX || 0);
             const ty = cy + (tLayer.offY || 0);
             const fontPt = tLayer.fontPt || 24;
             const fSize = Math.max(8, Math.round(fontPt * (4 / 3) * (side / 500)));
-            const isVert = (tLayer.textDir === 'vertical');
             const layerFont = tLayer.fontFamily || STAMP_FONTS[0].value;
 
             const normDist = Math.hypot((tx - outerG.cx) / Math.max(1, outerG.rx), (ty - outerG.cy) / Math.max(1, outerG.ry));
             ctx.fillStyle = (useWhiteInk && normDist <= 1.0) ? '#ffffff' : activeColor;
 
             if (tLayer.textCurve === 'curved') {
-                let nearestDir = ty < cy ? 'top' : 'bottom';
-                let nearestGeom = outerG;
-                let minEdgeDist = Infinity;
-                if (!isVert) {
-                    for (const border of borderLayers) {
-                        const geom = getLayerGeom(border);
-                        for (const [dir, y] of [['top', geom.cy - geom.ry], ['bottom', geom.cy + geom.ry]]) {
-                            const distance = Math.hypot(tx - geom.cx, ty - y);
-                            if (distance < minEdgeDist) {
-                                minEdgeDist = distance;
-                                nearestDir = dir;
-                                nearestGeom = geom;
-                            }
-                        }
-                    }
-                }
-                const dx = tx - nearestGeom.cx, dy = ty - nearestGeom.cy;
-                const aspect = nearestGeom.ry / Math.max(1, nearestGeom.rx);
-                const effRx = Math.max(24, Math.hypot(dx, dy / Math.max(0.2, aspect)));
-                const effRy = Math.max(24, effRx * aspect);
-                const verticalAnchor = isVert ? { x: tx, y: ty, bend: dx / Math.hypot(dx, fSize * 2) } : null;
-                drawCurvedStampText(ctx, txt, nearestDir, nearestGeom.cx, nearestGeom.cy,
-                    effRx, effRy, fSize, layerFont, Math.PI * 1.35, verticalAnchor);
+                const dx = tx - outerG.cx, dy = ty - outerG.cy;
+                const aspect = outerG.ry / Math.max(1, outerG.rx);
+                const rx = Math.max(24, Math.hypot(dx, dy / Math.max(0.2, aspect)));
+                const ry = Math.max(24, rx * aspect);
+                const crossOffset = isVert ? dx : dy;
+                // The text stays anchored to the pointer as the curve changes direction.
+                drawCurvedStampText(ctx, txt, {
+                    x: tx, y: ty, rx, ry, vertical: isVert,
+                    bend: crossOffset / Math.hypot(crossOffset, fSize * 2),
+                    fontSize: fSize, fontFamily: layerFont
+                });
             } else {
                 ctx.font = '900 ' + fSize + 'px ' + layerFont;
                 if (isVert) {

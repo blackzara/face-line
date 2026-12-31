@@ -2,16 +2,26 @@
    탭 및 설정 상태(data-* 속성) 기반 섹션 노출 제어 CSS
    ========================================================= */
 
+html:has(> body > #appContainer[data-tab="stamp"]) {
+    scrollbar-width: none;
+}
+
+.container:is([data-tab="photo"], [data-tab="sketch"], [data-tab="coloring"]) .slide-tab[data-tab="stamp"],
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .slide-tab[data-tab="coloring"] {
+    display: none;
+}
+
 /* 보정 목록과 제어 슬라이더는 같은 탭에서 노출한다. */
 .container[data-show-parts="false"] .adjustment-tools {
     display: none;
 }
 
-.container:is([data-tab="coloring"], [data-tab="stamp"]) .photo-action-buttons {
+.container:is([data-tab="stamp"], [data-tab="coloring"]) .photo-action-buttons {
     display: none;
 }
 
-.container:has(#bgRemoveLabel .region-trigger[aria-expanded="true"]) :is(.adjustment-tools, #svgThreshBox) {
+.container:not([data-tab="engrave"]) .part-chip[data-part="engrave"],
+.container:has(#bgRemoveLabel .region-trigger[aria-expanded="true"]) :is(.engrave-adjustment-page, .engrave-panel-next) {
     display: none;
 }
 
@@ -20,12 +30,12 @@
 }
 
 /* 3. 각인용 SVG / 도장 공통 색상 팔레트 */
-.container:not([data-tab="engrave"]):not([data-tab="stamp"]) #inkColorPalette {
+.container:not([data-tab="engrave"]):not([data-tab="stamp"]) .ink-toolbar {
     display: none;
 }
 
-/* 각인용 SVG 전용 임계값 박스 */
-.container:not([data-tab="engrave"]) #svgThreshBox {
+.container:not([data-tab="engrave"]) #engraveCustomColors,
+.container:not([data-tab="stamp"]) #stampCustomColors {
     display: none;
 }
 
@@ -36,10 +46,6 @@
 
 /* 4. 수동 지우개 툴 노출 제어 */
 .container:is([data-show-eraser="false"], [data-tab="coloring"]) #eraserSection {
-    display: none;
-}
-
-.container:is([data-tab="coloring"], [data-tab="stamp"]) :is(#aiOptimizeBtn, #resetBtn) {
     display: none;
 }
 

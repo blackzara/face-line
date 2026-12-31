@@ -2,7 +2,9 @@ import { state, isColoringPreview } from '../core/state.js';
 import { els } from '../core/dom.js';
 import { getActiveStampLayer, getImageStampLayer, renderStampPreview } from '../engines/stamp-engine.js';
 import { clearAllOverlays, startEraseAt, moveEraseAt, endErase, getIsErasing } from '../engines/eraser-engine.js';
-import { TAB_BY_IDX } from '../config/tab-config.js';
+import { TAB_LIST } from '../config/tab-config.js';
+import { ENGRAVE_SLIDER } from '../config/sliders-config.js';
+import { createControlCard } from './slider-factory.js';
 
 export const SIZE_UNITS = ['px', 'mm', 'cm'];
 export const STAMP_PRINT_DPI = 300;
@@ -11,7 +13,6 @@ let isZoomPanning = false, panStartX = 0, panStartY = 0, panOriginX = 0, panOrig
 let draggingStampLayer = null, stampDragStartX = 0, stampDragStartY = 0;
 let pinchStartDist = 0, pinchStartScale = 1, isTouchPanning = false;
 let pinchMidX = 0, pinchMidY = 0;
-let dragStartX = 0, dragDeltaX = 0, isDragging = false;
 
 function getStampZoomLayer() {
     const layer = getActiveStampLayer();
@@ -101,6 +102,22 @@ export function updateZoomBadge() {
     updateDimensionDisplay();
 }
 
+function getActiveCanvasWrap() {
+    return els.sliderViewport.querySelectorAll('.slide-item')[state.currentSlide]?.querySelector('.canvas-wrap');
+}
+
+function getZoomedCanvasBounds(wrap, canvas) {
+    const scale = state.zoomScale;
+    const width = (canvas?.offsetWidth || wrap.offsetWidth) * scale;
+    const height = (canvas?.offsetHeight || wrap.offsetHeight) * scale;
+    return {
+        width,
+        height,
+        left: (wrap.clientWidth * scale - width) / 2,
+        top: (wrap.clientHeight * scale - height) / 2
+    };
+}
+
 function clampZoomPan() {
     if (Math.abs(state.zoomScale - 1) < 0.001) {
         state.zoomScale = 1;
@@ -108,11 +125,9 @@ function clampZoomPan() {
         state.zoomPanY = 0;
         return;
     }
-    const curItem = els.sliderViewport.querySelectorAll('.slide-item')[state.currentSlide];
-    const curWrap = curItem ? curItem.querySelector('.canvas-wrap') : null;
+    const curWrap = getActiveCanvasWrap();
     if (!curWrap) return;
 
-    const vpRect = els.sliderViewport.getBoundingClientRect();
     const ac = curWrap.querySelector('canvas');
     if (state.currentSlide === 4 && ac?.width && ac.height) {
         const viewScale = Math.min(ac.clientWidth / ac.width, ac.clientHeight / ac.height);
@@ -122,17 +137,15 @@ function clampZoomPan() {
         state.zoomPanY = Math.max(-maxY, Math.min(maxY, state.zoomPanY));
         return;
     }
-    const cW = (ac && ac.offsetWidth > 0 ? ac.offsetWidth : curWrap.offsetWidth) * state.zoomScale;
-    const cH = (ac && ac.offsetHeight > 0 ? ac.offsetHeight : curWrap.offsetHeight) * state.zoomScale;
-    const offX = ac ? ac.offsetLeft * state.zoomScale : 0;
-    const offY = ac ? ac.offsetTop * state.zoomScale : 0;
+    const { clientWidth, clientHeight } = els.sliderViewport;
+    const { width, height, left, top } = getZoomedCanvasBounds(curWrap, ac);
 
-    state.zoomPanX = cW <= vpRect.width
-        ? (vpRect.width - cW) / 2 - offX
-        : Math.max(vpRect.width - cW - offX, Math.min(-offX, state.zoomPanX));
-    state.zoomPanY = cH <= vpRect.height
-        ? vpRect.height - cH - offY
-        : Math.max(vpRect.height - cH - offY, Math.min(-offY, state.zoomPanY));
+    state.zoomPanX = width <= clientWidth
+        ? (clientWidth - width) / 2 - left
+        : Math.max(clientWidth - width - left, Math.min(-left, state.zoomPanX));
+    state.zoomPanY = height <= clientHeight
+        ? (clientHeight - height) / 2 - top
+        : Math.max(clientHeight - height - top, Math.min(-top, state.zoomPanY));
 }
 
 export function applyCanvasZoomTransform() {
@@ -156,6 +169,17 @@ export function resetCanvasZoom() {
     state.zoomPanY = 0;
     applyCanvasZoomTransform();
     updateZoomBadge();
+}
+
+function setCenteredImageZoom(scale) {
+    const wrap = getActiveCanvasWrap();
+    if (!wrap) return;
+    state.zoomScale = scale;
+    const { clientWidth, clientHeight } = els.sliderViewport;
+    const { width, height, left, top } = getZoomedCanvasBounds(wrap, wrap.querySelector('canvas'));
+    state.zoomPanX = (clientWidth - width) / 2 - left;
+    state.zoomPanY = (clientHeight - height) / 2 - top;
+    applyCanvasZoomTransform();
 }
 
 function zoomStampView(nextScale, x, y, previousX = x, previousY = y) {
@@ -191,9 +215,8 @@ function moveStampLayerDrag(clientX, clientY) {
     const rect = els.stampCanvas.getBoundingClientRect();
     const viewScale = Math.min(rect.width / els.stampCanvas.width, rect.height / els.stampCanvas.height);
     const ds = viewScale > 0 ? 1 / (viewScale * state.zoomScale) : 1;
-    const horizontalOnly = layer.type === 'text' && layer.textDir === 'vertical' && layer.textCurve === 'curved';
     const nextX = layer._origOffX + (clientX - stampDragStartX) * ds;
-    const nextY = layer._origOffY + (horizontalOnly ? 0 : (clientY - stampDragStartY) * ds);
+    const nextY = layer._origOffY + (clientY - stampDragStartY) * ds;
 
     if (layer.offX === nextX && layer.offY === nextY) return true;
     layer.offX = nextX;
@@ -203,34 +226,203 @@ function moveStampLayerDrag(clientX, clientY) {
     return true;
 }
 
-function fitMobileImageViewport() {
-    const { appContainer: app, sliderViewport: viewport } = els;
-    const mobileLayout = window.matchMedia('(max-width: 640px), (pointer: coarse) and (max-width: 1024px)');
-    let frame;
-    function updateBudget() {
-        frame = null;
-        if (!mobileLayout.matches) {
-            viewport.style.removeProperty('--mobile-image-budget');
-            return;
-        }
-        const bodyStyle = getComputedStyle(document.body);
-        const bodyPadding = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
-        const controlsHeight = app.getBoundingClientRect().height - viewport.clientHeight + bodyPadding;
-        const screenHeight = window.visualViewport?.scale === 1 ? window.visualViewport.height : window.innerHeight;
-        const budget = Math.max(120, Math.floor(screenHeight - controlsHeight));
-        viewport.style.setProperty('--mobile-image-budget', `${budget}px`);
+function measureEditorLayout(app, viewport, width) {
+    const layout = document.createElement('div');
+    layout.className = app.className;
+    layout.inert = true;
+    Object.assign(layout.style, { position: 'absolute', top: '0', visibility: 'hidden', width: `${width}px` });
+
+    const imagePanel = viewport.parentElement;
+    const panel = imagePanel.cloneNode(false);
+    const emptyViewport = viewport.cloneNode(false);
+    emptyViewport.removeAttribute('id');
+    emptyViewport.style.height = '0';
+    const dimensions = imagePanel.querySelector('.slide-dots-row').cloneNode(true);
+    panel.append(imagePanel.querySelector('.slide-header').cloneNode(true), emptyViewport, dimensions);
+
+    const actions = app.querySelector('.photo-action-buttons').cloneNode(true);
+    const controls = app.querySelector('.editor-controls').cloneNode(true);
+    // Measure the standard controls even when the current tab has not rendered them.
+    const noop = () => {};
+    controls.querySelector('#controlsSlider').replaceChildren(createControlCard(ENGRAVE_SLIDER, state.svgThresh, noop));
+    controls.querySelector('#coloringRefreshBtn').hidden = true;
+    // Added stamp layers can extend the page without shrinking the preview.
+    controls.querySelector('#stampLayerList').replaceChildren();
+    actions.querySelectorAll('[aria-expanded]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+    layout.append(panel, actions, controls);
+    document.body.append(layout);
+
+    const top = layout.getBoundingClientRect().top;
+    let height = 0;
+    for (const tab of TAB_LIST) {
+        // Keep the shared photo height independent of the stamp layer controls.
+        if (tab.id === 'stamp') continue;
+        layout.dataset.tab = tab.id;
+        layout.toggleAttribute('data-slide-controls', Boolean(tab.slideControls));
+        layout.dataset.showParts = String(tab.showAdjustList);
+        layout.dataset.showEraser = String(tab.showEraser);
+        height = Math.max(height, controls.getBoundingClientRect().bottom - top);
     }
-    function scheduleBudget() {
-        if (frame == null) frame = requestAnimationFrame(updateBudget);
-    }
-    new ResizeObserver(scheduleBudget).observe(app);
-    window.addEventListener('resize', scheduleBudget);
-    window.visualViewport?.addEventListener('resize', scheduleBudget);
-    scheduleBudget();
+    layout.remove();
+    return Math.ceil(height + app.getBoundingClientRect().top + window.scrollY);
 }
 
-export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
-    fitMobileImageViewport();
+function fitImageViewport() {
+    const { appContainer: app, sliderViewport: viewport } = els;
+    const imagePanel = viewport.parentElement;
+    const controls = app.querySelector('.editor-controls');
+    const exportPanel = app.querySelector('.export-panel');
+    let controlsHeight;
+    let measuredWidth;
+    let measuredCompactLayout;
+    let previewHeight;
+    let previewWidth;
+    const minPreviewHeight = 120;
+    let frame;
+    const compactLayout = window.matchMedia('(max-height: 700px)');
+
+    function updateHeight() {
+        frame = null;
+        const width = app.clientWidth;
+        if (measuredWidth !== width || measuredCompactLayout !== compactLayout.matches) {
+            controlsHeight = measureEditorLayout(app, viewport, width);
+            measuredWidth = width;
+            measuredCompactLayout = compactLayout.matches;
+        }
+        const screenHeight = window.visualViewport?.scale === 1 ? window.visualViewport.height : window.innerHeight;
+        const appStyle = getComputedStyle(app);
+        const fitExportPanel = appStyle.getPropertyValue('--fit-export-panel').trim() === '1';
+        const panelGap = parseFloat(appStyle.getPropertyValue('--panel-gap'));
+        const exportHeight = fitExportPanel
+            ? exportPanel.getBoundingClientRect().height + parseFloat(getComputedStyle(document.body).paddingBottom)
+            : 0;
+        const reservedExportHeight = fitExportPanel ? exportHeight + panelGap : 0;
+        const height = Math.max(minPreviewHeight, Math.floor(screenHeight - controlsHeight - reservedExportHeight));
+        const section = els.svgSection;
+        if (appStyle.getPropertyValue('--fit-stamp-panel').trim() === '1') {
+            const photoPanelHeight = imagePanel.getBoundingClientRect().height - els.sliderTrack.getBoundingClientRect().height;
+            const fixedHeight = app.getBoundingClientRect().top + window.scrollY + photoPanelHeight
+                + parseFloat(getComputedStyle(imagePanel).marginBottom) + controls.getBoundingClientRect().height
+                - section.getBoundingClientRect().height;
+            const stampExportGap = parseFloat(getComputedStyle(controls).marginBottom);
+            const availableHeight = Math.floor(screenHeight - fixedHeight - exportHeight - stampExportGap - height);
+            const panelMinHeight = `${Math.max(0, availableHeight)}px`;
+            if (app.style.getPropertyValue('--stamp-desktop-panel-min-height') !== panelMinHeight) {
+                app.style.setProperty('--stamp-desktop-panel-min-height', panelMinHeight);
+            }
+        }
+        if (previewHeight === height && previewWidth === width) return;
+        previewHeight = height;
+        previewWidth = width;
+        viewport.style.setProperty('--image-view-height', `${height}px`);
+        if (state.currentTab === 'stamp' || state.zoomScale !== 1) applyCanvasZoomTransform();
+    }
+    function scheduleHeight() {
+        if (frame == null) frame = requestAnimationFrame(updateHeight);
+    }
+    window.addEventListener('resize', scheduleHeight);
+    window.visualViewport?.addEventListener('resize', scheduleHeight);
+    const panelSizes = new ResizeObserver(scheduleHeight);
+    panelSizes.observe(exportPanel, { box: 'border-box' });
+    panelSizes.observe(controls, { box: 'border-box' });
+    new MutationObserver(scheduleHeight).observe(app, { attributeFilter: ['data-tab'] });
+    scheduleHeight();
+}
+
+function initDotSwipe() {
+    const dots = els.appContainer.querySelector('.slide-dots');
+    let start;
+    let suppressClick = false;
+
+    dots.addEventListener('pointerdown', (event) => {
+        suppressClick = false;
+        start = event.isPrimary && event.button === 0
+            ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+            : undefined;
+    });
+
+    window.addEventListener('pointerup', (event) => {
+        if (start?.id !== event.pointerId) return;
+        const dx = event.clientX - start.x;
+        const dy = event.clientY - start.y;
+        start = undefined;
+        if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy)) return;
+
+        suppressClick = true;
+        const current = dots.querySelector('.dot.active');
+        const next = dx < 0 ? current?.nextElementSibling : current?.previousElementSibling;
+        next?.click();
+    });
+
+    window.addEventListener('pointercancel', (event) => {
+        if (start?.id === event.pointerId) start = undefined;
+    });
+
+    dots.addEventListener('click', (event) => {
+        if (!suppressClick || event.detail === 0) return;
+        suppressClick = false;
+        event.stopPropagation();
+    }, { capture: true });
+}
+
+function initControlPanelSwipe() {
+    const app = els.appContainer;
+    const scroller = app.querySelector('.editor-controls');
+    const first = scroller.querySelector('#inkControlPanel');
+    const secondByTab = {
+        engrave: scroller.querySelector('#engraveAdjustmentPanel'),
+        stamp: els.svgSection
+    };
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let start;
+
+    function showPanel(next, moveFocus = false) {
+        const second = secondByTab[state.currentTab];
+        if (!second || !app.hasAttribute('data-slide-controls')) return;
+        const panel = next ? second : first;
+        if (!panel.getClientRects().length) return;
+        if (moveFocus) {
+            const arrow = next ? second.querySelector('.control-panel-prev') : first.querySelector(`[aria-controls="${second.id}"]`);
+            arrow.focus({ preventScroll: true });
+        }
+        scroller.scrollTo({ top: panel.offsetTop, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+    }
+
+    scroller.addEventListener('click', (event) => {
+        const arrow = event.target.closest('.control-panel-arrow');
+        if (arrow) showPanel(arrow.classList.contains('control-panel-next'), true);
+    });
+
+    scroller.addEventListener('pointerdown', (event) => {
+        if (!app.hasAttribute('data-slide-controls') || event.pointerType !== 'mouse' || event.button !== 0 ||
+            event.target.closest('button, input, select, label, .part-chip, .stamp-layer-list')) return;
+        start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+
+    window.addEventListener('pointerup', (event) => {
+        if (start?.id !== event.pointerId) return;
+        const dx = event.clientX - start.x;
+        const dy = event.clientY - start.y;
+        start = undefined;
+        if (Math.abs(dy) >= 24 && Math.abs(dy) > Math.abs(dx)) showPanel(dy < 0);
+    });
+
+    window.addEventListener('pointercancel', (event) => {
+        if (start?.id === event.pointerId) start = undefined;
+    });
+
+    scroller.addEventListener('keydown', (event) => {
+        if (!app.hasAttribute('data-slide-controls') || event.target !== scroller) return;
+        if (!['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(event.key)) return;
+        event.preventDefault();
+        showPanel(event.key === 'ArrowDown' || event.key === 'PageDown');
+    });
+}
+
+export function initViewportEvents({ onRenderStampRows }) {
+    fitImageViewport();
+    initDotSwipe();
+    initControlPanelSwipe();
     const applyManualDimensionInput = (changedAxis) => {
         if (!state.sourceCanvasSafe && state.currentSlide !== 4) return;
         const unit = SIZE_UNITS[state.sizeUnitIdx];
@@ -256,8 +448,7 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
             renderStampPreview(updateDimensionDisplay);
             updateZoomBadge();
         } else {
-            state.zoomScale = Math.max(0.1, Math.min(100, state.zoomScale * ratio));
-            applyCanvasZoomTransform();
+            setCenteredImageZoom(Math.max(0.1, Math.min(100, state.zoomScale * ratio)));
             updateZoomBadge();
         }
     };
@@ -266,8 +457,12 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     dimInputs.forEach((inp, idx) => {
         if (!inp) return;
         const nextField = idx === 0 ? els.dimHInput : els.zoomPctText;
+        let originalValue;
 
-        inp.addEventListener('focus', () => inp.select());
+        inp.addEventListener('focus', () => {
+            originalValue = inp.value;
+            inp.select();
+        });
         inp.addEventListener('input', () => {
             inp.value = inp.value.replace(/[^0-9.]/g, '').slice(0, 4);
         });
@@ -278,7 +473,9 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
                 else inp.blur();
             }
         });
-        inp.addEventListener('blur', () => applyManualDimensionInput(idx === 0 ? 'w' : 'h'));
+        inp.addEventListener('blur', () => {
+            if (state.currentSlide === 4 || inp.value !== originalValue) applyManualDimensionInput(idx === 0 ? 'w' : 'h');
+        });
     });
 
     if (els.unitToggleBtn) {
@@ -290,8 +487,10 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     }
 
     if (els.zoomPctText) {
+        let originalValue;
         els.zoomPctText.addEventListener('focus', () => {
             els.zoomPctText.value = els.zoomPctText.value.replace(/[^0-9]/g, '');
+            originalValue = els.zoomPctText.value;
             els.zoomPctText.select();
         });
         els.zoomPctText.addEventListener('input', () => {
@@ -324,10 +523,9 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
                         state.zoomScale = Math.max(10, Math.min(10000, rawNum)) / 100;
                         applyCanvasZoomTransform();
                     }
-                } else {
+                } else if (els.zoomPctText.value !== originalValue) {
                     const clampedPct = Math.max(10, Math.min(10000, rawNum));
-                    state.zoomScale = clampedPct / 100;
-                    applyCanvasZoomTransform();
+                    setCenteredImageZoom(clampedPct / 100);
                 }
             }
             updateZoomBadge();
@@ -394,7 +592,6 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
         const isPanBtn = (e.button === 2 || e.button === 1 || (e.button === 0 && (!state.eraserMode || isSpacePressed)));
 
         if (e.button === 0 && !isSpacePressed && tryStartStampLayerDrag(e.clientX, e.clientY)) {
-            isDragging = false;
             e.stopPropagation();
             e.preventDefault();
             return;
@@ -404,7 +601,6 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
             endErase();
             clearAllOverlays();
             isZoomPanning = true;
-            isDragging = false;
             els.sliderViewport.style.cursor = 'grabbing';
             panStartX = e.clientX;
             panStartY = e.clientY;
@@ -415,7 +611,6 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
             return;
         }
         if (state.eraserMode && e.button === 0 && startEraseAt(e.clientX, e.clientY)) {
-            isDragging = false;
             e.stopPropagation();
             e.preventDefault();
         }
@@ -455,7 +650,6 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
         if (e.touches.length === 2) {
             endErase();
             clearAllOverlays();
-            isDragging = false;
             isTouchPanning = false;
             draggingStampLayer = null;
             if (!canZoomViewport()) {
@@ -479,11 +673,10 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
         if (e.touches.length !== 1) return;
         if (isColoringBrushActive()) return;
         const t = e.touches[0];
-        if (state.eraserMode && startEraseAt(t.clientX, t.clientY, true)) { isDragging = false; e.preventDefault(); return; }
-        if (tryStartStampLayerDrag(t.clientX, t.clientY)) { isDragging = false; e.stopPropagation(); return; }
+        if (state.eraserMode && startEraseAt(t.clientX, t.clientY, true)) { e.preventDefault(); return; }
+        if (tryStartStampLayerDrag(t.clientX, t.clientY)) { e.stopPropagation(); return; }
         if (state.zoomScale > 1.01) {
             isTouchPanning = true;
-            isDragging = false;
             panStartX = t.clientX;
             panStartY = t.clientY;
             panOriginX = state.zoomPanX;
@@ -556,53 +749,4 @@ export function initViewportEvents({ onGoToSlide, onRenderStampRows }) {
     };
     els.sliderViewport.addEventListener('touchend', finishTouch, { capture: true });
     els.sliderViewport.addEventListener('touchcancel', finishTouch, { capture: true });
-
-    const onDragStart = (x) => {
-        // 지우개를 사용할 수 있는 탭에서는 빈 공간에서도 스와이프를 막는다.
-        if ((state.eraserMode && state.currentSlide !== 0) || isColoringBrushActive()) {
-            isDragging = false;
-            return;
-        }
-        isDragging = true;
-        dragStartX = x;
-        dragDeltaX = 0;
-        els.sliderTrack.style.transition = 'none';
-    };
-
-    const onDragMove = (x) => {
-        if (!isDragging) return;
-        dragDeltaX = x - dragStartX;
-        els.sliderTrack.style.transform = `translateX(calc(${-state.currentSlide * 100}% + ${dragDeltaX}px))`;
-    };
-
-    const onDragEnd = () => {
-        if (!isDragging) return;
-        isDragging = false;
-        if (Math.abs(dragDeltaX) > 45) {
-            onGoToSlide(dragDeltaX > 0 ? Math.max(0, state.currentSlide - 1) : Math.min(TAB_BY_IDX.length - 1, state.currentSlide + 1));
-        } else {
-            onGoToSlide(state.currentSlide);
-        }
-    };
-
-    els.sliderViewport.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 1 && state.zoomScale <= 1.01 && !e.target.matches?.('.part-mask-handle')) {
-            onDragStart(e.touches[0].clientX);
-        }
-    }, { passive: true });
-
-    els.sliderViewport.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 1 && state.zoomScale <= 1.01) onDragMove(e.touches[0].clientX);
-    }, { passive: true });
-
-    els.sliderViewport.addEventListener('touchend', onDragEnd);
-    els.sliderViewport.addEventListener('mousedown', (e) => {
-        if (e.button === 0 && !e.target.matches?.('.part-mask-handle')) onDragStart(e.clientX);
-    });
-    window.addEventListener('mousemove', (e) => onDragMove(e.clientX));
-    window.addEventListener('mouseup', onDragEnd);
-
-    window.addEventListener('resize', () => {
-        if (state.currentSlide === 4) applyCanvasZoomTransform();
-    });
 }

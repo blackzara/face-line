@@ -21,6 +21,7 @@
             <path id="historyResetIcon" d="M4 11a8 8 0 1 1 1 5M4 5v6h6"/>
             <path id="historyUndoIcon" d="M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-3"/>
             <path id="historyRedoIcon" d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>
+            <path id="eraserToolIcon" d="m4 15 8-10a2 2 0 0 1 3-.3l5 4a2 2 0 0 1 .3 3L14 20H8l-4-3a1.5 1.5 0 0 1 0-2Zm4-5 9 7m-3 3h7"/>
         </defs>
     </svg>
     <!-- data-tab, data-part, data-show-parts, data-show-eraser 속성으로 하위 UI 노출을 CSS가 자동 제어 -->
@@ -33,9 +34,10 @@
             <div class="slide-header">
                 <div class="slide-tabs">
                     <button type="button" class="slide-tab active" data-tab="photo" data-idx="0">사진</button>
-                    <button type="button" class="slide-tab" data-tab="sketch" data-idx="1">스케치</button>
+                    <button type="button" class="slide-tab slide-tab-modes" id="sketchEngraveTab" data-tab="sketch" data-idx="1" aria-label="스케치 | 각인. 스케치 열기">
+                        <span data-mode="sketch">스케치</span><span aria-hidden="true">|</span><span data-mode="engrave">각인</span>
+                    </button>
                     <button type="button" class="slide-tab" data-tab="coloring" data-idx="2">색칠</button>
-                    <button type="button" class="slide-tab" data-tab="engrave" data-idx="3">각인</button>
                     <button type="button" class="slide-tab" data-tab="stamp" data-idx="4">도장</button>
                 </div>
                 <label class="file-upload-btn disabled" id="fileUploadLabel">
@@ -76,26 +78,12 @@
             </div>
 
             <div class="slide-dots-row">
-                <div class="canvas-actions">
-                    <div class="photo-action-buttons">
-                        <div class="bg-remove-chip" id="bgRemoveLabel">
-                            <input type="checkbox" id="bgRemoveChk" aria-label="배경 숨기기" disabled />
-                            <button class="region-trigger" type="button" data-edit-region="background" aria-controls="regionEditor" aria-expanded="false" disabled>배경 삭제</button>
-                        </div>
-                        <div class="bg-remove-chip face-accessory-chip" id="faceAccessoryLabel">
-                            <button class="region-trigger" type="button" data-edit-region="accessory" aria-controls="regionEditor" aria-expanded="false" disabled>보정 제외</button>
-                        </div>
-                        <button type="button" class="btn" id="aiOptimizeBtn" aria-pressed="false">AI 최적화</button>
-                    </div>
-                    <button type="button" class="btn" id="coloringRefreshBtn" hidden>새 윤곽 적용</button>
-                    <button type="button" class="btn" id="resetBtn">기본값</button>
-                </div>
                 <div class="image-dimensions-row" role="group" aria-label="탭 전환, 이미지 크기와 배율">
                     <div class="slide-dots">
                         <button type="button" class="dot active" data-tab="photo" data-idx="0" aria-label="사진"></button>
                         <button type="button" class="dot" data-tab="sketch" data-idx="1" aria-label="스케치"></button>
-                        <button type="button" class="dot" data-tab="coloring" data-idx="2" aria-label="색칠"></button>
                         <button type="button" class="dot" data-tab="engrave" data-idx="3" aria-label="각인"></button>
+                        <button type="button" class="dot" data-tab="coloring" data-idx="2" aria-label="색칠"></button>
                         <button type="button" class="dot" data-tab="stamp" data-idx="4" aria-label="도장"></button>
                     </div>
                     <div class="image-dimensions-values">
@@ -109,6 +97,18 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div class="panel photo-action-buttons" role="group" aria-label="이미지 작업 도구">
+            <div class="bg-remove-chip" id="bgRemoveLabel">
+                <input type="checkbox" id="bgRemoveChk" aria-label="배경 숨기기" disabled />
+                <button class="region-trigger" type="button" data-edit-region="background" aria-controls="regionEditor" aria-expanded="false" disabled>배경 삭제</button>
+            </div>
+            <div class="bg-remove-chip face-accessory-chip" id="faceAccessoryLabel">
+                <button class="region-trigger" type="button" data-edit-region="accessory" aria-controls="regionEditor" aria-expanded="false" disabled>보정 제외</button>
+            </div>
+            <button type="button" class="btn" id="aiOptimizeBtn" aria-pressed="false">AI 최적화</button>
+            <button type="button" class="btn" id="resetBtn">기본값</button>
         </div>
 
         <section class="panel region-editor" id="regionEditor" aria-labelledby="regionEditorTitle" hidden>
@@ -142,10 +142,10 @@
         <!-- ==========================================
              2. 하단 패널: 보정 목록, 동적 제어 슬라이더, 도장/지우개, 내보내기
              ========================================== -->
-        <div class="panel editor-controls">
-            
-            <fieldset id="coloringPalette" class="coloring-palette svg-color-box" aria-labelledby="coloringPaletteLabel" data-photo-controls disabled>
-                <h2 class="coloring-history-label">그리기 도구</h2>
+        <div class="panel editor-controls" role="region" aria-label="제어 패널">
+            <button type="button" class="btn" id="coloringRefreshBtn" hidden>새 윤곽 적용</button>
+
+            <fieldset id="coloringPalette" class="coloring-palette" aria-label="색칠 색상" data-photo-controls disabled>
                 <div class="coloring-history" role="group" aria-label="색칠 편집 기록">
                     <button type="button" class="coloring-history-btn" id="coloringResetBtn" title="색칠 초기화" aria-label="색칠 초기화" disabled>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyResetIcon"/></svg>
@@ -157,15 +157,11 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyRedoIcon"/></svg>
                     </button>
                 </div>
-                <div class="coloring-color-controls">
-                    <div class="coloring-color-picker">
-                        <span id="coloringPaletteLabel">색상:</span>
-                        <input type="color" id="coloringColor" value="#ef4444" aria-label="색칠할 색상 직접 선택" />
-                    </div>
-                    <div class="coloring-color-presets">
-                        <div id="coloringSwatches" class="coloring-swatches" role="group" aria-labelledby="coloringPaletteLabel"></div>
-                        <span id="coloringColorHex">#ef4444</span>
-                    </div>
+                <div class="svg-color-box coloring-color-controls">
+                    <div id="coloringCustomColors" class="temporary-colors" role="group" aria-label="임시 색상"></div>
+                    <div id="coloringSwatches" class="coloring-swatches"></div>
+                    <input type="color" id="coloringColor" class="coloring-current-color" value="#ef4444" title="현재 선택한 색상" aria-label="현재 선택한 색상" />
+                    <span class="palette-color-hex" id="coloringColorHex">#ef4444</span>
                 </div>
             </fieldset>
 
@@ -177,7 +173,7 @@
                     </summary>
                     <div id="coloringTools" class="coloring-tool-buttons" role="group" aria-label="도구 선택">
                         <button type="button" data-tool="eraser" data-hotspot="4 17" title="지우개" aria-label="지우개" aria-pressed="false">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 8-10a2 2 0 0 1 3-.3l5 4a2 2 0 0 1 .3 3L14 20H8l-4-3a1.5 1.5 0 0 1 0-2Zm4-5 9 7m-3 3h7"/></svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#eraserToolIcon"/></svg>
                         </button>
                         <button type="button" data-tool="fill" data-hotspot="20 21.5" title="영역 채우기" aria-label="영역 채우기" aria-pressed="false">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 7-7 7 7-6 6a2 2 0 0 1-3 0Z M6 13h12 M12 6V4a2 2 0 1 0-4 0v5 M20 16c1 1.4 2 2.6 2 3.5a2 2 0 0 1-4 0c0-.9 1-2.1 2-3.5Z"/></svg>
@@ -226,23 +222,41 @@
             </fieldset>
 
             <!-- 각인용 SVG와 도장 탭에서 사용하는 색상 및 지우개 -->
-            <div class="ink-tools">
-                <fieldset class="svg-color-box" id="inkColorPalette" aria-label="잉크 색상" disabled>
-                    <span style="font-size:12px;font-weight:700;color:#334155;">색상:</span>
-                    <button type="button" class="swatch-btn" data-col="#ef4444" style="background:#ef4444;" title="빨강"></button>
-                    <button type="button" class="swatch-btn" data-col="#f97316" style="background:#f97316;" title="주황"></button>
-                    <button type="button" class="swatch-btn" data-col="#eab308" style="background:#eab308;" title="노랑"></button>
-                    <button type="button" class="swatch-btn" data-col="#22c55e" style="background:#22c55e;" title="초록"></button>
-                    <button type="button" class="swatch-btn" data-col="#2563eb" style="background:#2563eb;" title="파랑"></button>
-                    <button type="button" class="swatch-btn" data-col="#1e3a8a" style="background:#1e3a8a;" title="남색"></button>
-                    <button type="button" class="swatch-btn" data-col="#7c3aed" style="background:#7c3aed;" title="보라"></button>
-                    <input type="color" id="svgColorPicker" value="#000000" />
-                    <span id="svgColorHex" style="font-size:12px;font-weight:700;color:#475569;">#000000</span>
-                </fieldset>
+            <div class="ink-tools control-panel-page" id="inkControlPanel">
+                <div class="ink-toolbar">
+                    <div class="coloring-history" role="group" aria-label="지우개 편집 기록">
+                        <button type="button" class="coloring-history-btn" id="eraserResetBtn" title="지운 부분 초기화" aria-label="지운 부분 초기화" disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyResetIcon"/></svg>
+                        </button>
+                        <button type="button" class="coloring-history-btn" id="eraserUndoBtn" title="되돌리기" aria-label="되돌리기" disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyUndoIcon"/></svg>
+                        </button>
+                        <button type="button" class="coloring-history-btn" id="eraserRedoBtn" title="다시 실행" aria-label="다시 실행" disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyRedoIcon"/></svg>
+                        </button>
+                    </div>
+                    <fieldset id="inkColorPalette" aria-label="잉크 색상" disabled>
+                        <div class="svg-color-box">
+                            <div id="engraveCustomColors" class="temporary-colors" role="group" aria-label="임시 색상"></div>
+                            <div id="stampCustomColors" class="temporary-colors" role="group" aria-label="임시 색상"></div>
+                            <button type="button" class="swatch-btn" data-col="#ef4444" style="background:#ef4444;" title="빨강"></button>
+                            <button type="button" class="swatch-btn" data-col="#f97316" style="background:#f97316;" title="주황"></button>
+                            <button type="button" class="swatch-btn" data-col="#eab308" style="background:#eab308;" title="노랑"></button>
+                            <button type="button" class="swatch-btn" data-col="#22c55e" style="background:#22c55e;" title="초록"></button>
+                            <button type="button" class="swatch-btn" data-col="#2563eb" style="background:#2563eb;" title="파랑"></button>
+                            <button type="button" class="swatch-btn" data-col="#1e3a8a" style="background:#1e3a8a;" title="남색"></button>
+                            <button type="button" class="swatch-btn" data-col="#7c3aed" style="background:#7c3aed;" title="보라"></button>
+                            <input type="color" id="svgColorPicker" value="#000000" title="현재 선택한 색상" aria-label="현재 선택한 색상" />
+                            <span class="palette-color-hex" id="svgColorHex">#000000</span>
+                        </div>
+                    </fieldset>
+                </div>
 
                 <fieldset class="eraser-section" id="eraserSection" aria-label="지우개 도구" data-photo-controls disabled>
                     <div class="eraser-box">
-                        <button type="button" class="eraser-toggle-btn" id="eraserToggleBtn" aria-pressed="false">지우개</button>
+                        <button type="button" class="eraser-toggle-btn" id="eraserToggleBtn" title="지우개" aria-label="지우개" aria-pressed="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#eraserToolIcon"/></svg>
+                        </button>
                         <label class="eraser-size-label" for="eraserSizeRange">크기:</label>
                         <div class="range-step-row">
                             <button type="button" class="step-tri-btn" data-target="eraserSizeRange" data-dir="-1" aria-label="감소">◀</button>
@@ -250,82 +264,85 @@
                             <button type="button" class="step-tri-btn" data-target="eraserSizeRange" data-dir="1" aria-label="증가">▶</button>
                         </div>
                         <span class="val" id="eraserSizeVal" style="font-size:12px;white-space:nowrap;">12px</span>
-                        <button type="button" class="eraser-undo-btn" id="eraserUndoBtn">되돌리기</button>
+                    </div>
+                </fieldset>
+                <button type="button" class="nav-tri-btn control-panel-arrow control-panel-next engrave-panel-next" aria-label="보정 제어 보기" aria-controls="engraveAdjustmentPanel">▼</button>
+                <button type="button" class="nav-tri-btn control-panel-arrow control-panel-next stamp-panel-next" aria-label="도형 및 레이어 보기" aria-controls="svgSection">▼</button>
+            </div>
+
+            <div class="engrave-adjustment-page control-panel-page" id="engraveAdjustmentPanel">
+                <button type="button" class="nav-tri-btn control-panel-arrow control-panel-prev engrave-panel-prev" aria-label="색상 제어 보기" aria-controls="inkControlPanel">▲</button>
+                <fieldset class="adjustment-tools" aria-label="사진 보정 도구" data-photo-controls disabled inert>
+                    <!-- ① 보정 목록 선택 영역 (tab-config.js의 showAdjustList로 노출 제어) -->
+                    <div class="part-wrap" id="partBarWrap">
+                        <div class="nav-row">
+                            <button type="button" class="nav-tri-btn" id="partPrevBtn" aria-label="이전 보정 목록">◀</button>
+                            <div class="part-bar" id="partBar">
+                                <div class="part-page">
+                                    <div class="part-chip active" data-part="all"><input type="checkbox" checked disabled><span>전체</span></div>
+                                    <div class="part-chip" data-part="engrave"><input type="checkbox" checked disabled><span>각인</span></div>
+                                    <div class="part-chip" data-part="face"><input type="checkbox" class="part-enable" data-part="face" aria-label="얼굴 보정 적용" checked><span>얼굴</span></div>
+                                    <div class="part-chip" data-part="hair"><input type="checkbox" class="part-enable" data-part="hair" checked><span>머리</span></div>
+                                </div>
+                                <div class="part-page">
+                                    <div class="part-chip" data-part="forehead"><input type="checkbox" class="part-enable" data-part="forehead" checked><span>이마</span></div>
+                                    <div class="part-chip" data-part="eyebrows"><input type="checkbox" class="part-enable" data-part="eyebrows" checked><span>눈썹</span></div>
+                                    <div class="part-chip" data-part="eyes"><input type="checkbox" class="part-enable" data-part="eyes" checked><span>눈</span></div>
+                                </div>
+                                <div class="part-page">
+                                    <div class="part-chip" data-part="nose"><input type="checkbox" class="part-enable" data-part="nose" checked><span>코</span></div>
+                                    <div class="part-chip" data-part="mouth"><input type="checkbox" class="part-enable" data-part="mouth" checked><span>입</span></div>
+                                    <div class="part-chip" data-part="ears"><input type="checkbox" class="part-enable" data-part="ears" checked><span>귀</span></div>
+                                </div>
+                                <div class="part-page">
+                                    <div class="part-chip" data-part="cheeks"><input type="checkbox" class="part-enable" data-part="cheeks" checked><span>볼</span></div>
+                                    <div class="part-chip" data-part="chin"><input type="checkbox" class="part-enable" data-part="chin" checked><span>턱</span></div>
+                                    <div class="part-chip" data-part="neck"><input type="checkbox" class="part-enable" data-part="neck" checked><span>목</span></div>
+                                </div>
+                            </div>
+                            <button type="button" class="nav-tri-btn" id="partNextBtn" aria-label="다음 보정 목록">▶</button>
+                            <button type="button" class="part-mask-toggle" id="partMaskToggle" aria-pressed="false" disabled>위치</button>
+                        </div>
+                        <div class="mini-dots" id="partDots"></div>
+                    </div>
+
+                    <!-- ② 동적 제어 슬라이더 영역 (sliders-config.js 배열을 기반으로 자동 렌더링) -->
+                    <div class="ctrl-wrap" id="dynamicCtrlWrap">
+                        <div class="nav-row">
+                            <button type="button" class="nav-tri-btn" id="ctrlPrevBtn" aria-label="이전 제어">◀</button>
+                            <div class="controls-slider" id="controlsSlider"></div>
+                            <button type="button" class="nav-tri-btn" id="ctrlNextBtn" aria-label="다음 제어">▶</button>
+                        </div>
+                        <div class="mini-dots" id="ctrlDots"></div>
                     </div>
                 </fieldset>
             </div>
 
-            <!-- 각인용 SVG 선 추출 기준 슬라이더 (동적 생성 대상) -->
-            <fieldset class="svg-slider-box" id="svgThreshBox" aria-label="각인 선 추출 기준" data-photo-controls disabled></fieldset>
-
-            <fieldset class="adjustment-tools" aria-label="사진 보정 도구" data-photo-controls disabled inert>
-                <!-- ① 보정 목록 선택 영역 (tab-config.js의 showAdjustList로 노출 제어) -->
-                <div class="part-wrap" id="partBarWrap">
-                    <div class="nav-row">
-                        <button type="button" class="nav-tri-btn" id="partPrevBtn" aria-label="이전 보정 목록">◀</button>
-                        <div class="part-bar" id="partBar">
-                            <div class="part-page">
-                                <div class="part-chip active" data-part="all"><input type="checkbox" checked disabled><span>전체</span></div>
-                                <div class="part-chip" data-part="face"><input type="checkbox" class="part-enable" data-part="face" aria-label="얼굴 보정 적용" checked><span>얼굴</span></div>
-                                <div class="part-chip" data-part="hair"><input type="checkbox" class="part-enable" data-part="hair" checked><span>머리</span></div>
-                            </div>
-                            <div class="part-page">
-                                <div class="part-chip" data-part="forehead"><input type="checkbox" class="part-enable" data-part="forehead" checked><span>이마</span></div>
-                                <div class="part-chip" data-part="eyebrows"><input type="checkbox" class="part-enable" data-part="eyebrows" checked><span>눈썹</span></div>
-                                <div class="part-chip" data-part="eyes"><input type="checkbox" class="part-enable" data-part="eyes" checked><span>눈</span></div>
-                            </div>
-                            <div class="part-page">
-                                <div class="part-chip" data-part="nose"><input type="checkbox" class="part-enable" data-part="nose" checked><span>코</span></div>
-                                <div class="part-chip" data-part="mouth"><input type="checkbox" class="part-enable" data-part="mouth" checked><span>입</span></div>
-                                <div class="part-chip" data-part="ears"><input type="checkbox" class="part-enable" data-part="ears" checked><span>귀</span></div>
-                            </div>
-                            <div class="part-page">
-                                <div class="part-chip" data-part="cheeks"><input type="checkbox" class="part-enable" data-part="cheeks" checked><span>볼</span></div>
-                                <div class="part-chip" data-part="chin"><input type="checkbox" class="part-enable" data-part="chin" checked><span>턱</span></div>
-                                <div class="part-chip" data-part="neck"><input type="checkbox" class="part-enable" data-part="neck" checked><span>목</span></div>
-                            </div>
-                        </div>
-                        <button type="button" class="nav-tri-btn" id="partNextBtn" aria-label="다음 보정 목록">▶</button>
-                        <button type="button" class="part-mask-toggle" id="partMaskToggle" aria-pressed="false" disabled>영역보기</button>
-                    </div>
-                    <div class="mini-dots" id="partDots"></div>
-                </div>
-
-                <!-- ② 동적 제어 슬라이더 영역 (sliders-config.js 배열을 기반으로 자동 렌더링) -->
-                <div class="ctrl-wrap" id="dynamicCtrlWrap">
-                    <div class="nav-row">
-                        <button type="button" class="nav-tri-btn" id="ctrlPrevBtn" aria-label="이전 제어">◀</button>
-                        <div class="controls-slider" id="controlsSlider"></div>
-                        <button type="button" class="nav-tri-btn" id="ctrlNextBtn" aria-label="다음 제어">▶</button>
-                    </div>
-                    <div class="mini-dots" id="ctrlDots"></div>
-                </div>
-            </fieldset>
-
-            <section class="svg-section" id="svgSection" aria-label="도장 도형 및 레이어">
+            <section class="svg-section control-panel-page" id="svgSection" aria-label="도장 도형 및 레이어">
+                <button type="button" class="nav-tri-btn control-panel-arrow control-panel-prev stamp-panel-prev" aria-label="색상 제어 보기" aria-controls="inkControlPanel">▲</button>
                 <div class="stamp-add-bar" id="stampShapeBox">
                     <select id="stampShapeSelect" class="stamp-select" style="flex:1; min-width:115px;">
                         <option value="text">문구</option>
-                        <option value="circle" selected>원형</option>
-                        <option value="ovalH">타원형 (가로)</option>
-                        <option value="ovalV">타원형 (세로)</option>
-                        <option value="rect">사각형</option>
-                        <option value="roundRect">둥근 사각형</option>
+                        <option value="circle" selected>원</option>
+                        <option value="ovalH">타원 가로</option>
+                        <option value="ovalV">타원 세로</option>
+                        <option value="rect">사각</option>
+                        <option value="roundRect">둥근 사각</option>
                         <option value="diamond">마름모</option>
-                        <option value="hexagon">육각형</option>
-                        <option value="octagon">팔각형</option>
-                        <option value="cloud">구름형</option>
+                        <option value="hexagon">육각</option>
+                        <option value="octagon">팔각</option>
+                        <option value="cloud">구름</option>
                         <option value="star">별</option>
                         <option value="badge">톱니배지</option>
-                        <option value="flower">꽃잎형</option>
-                        <option value="ticket">티켓형</option>
+                        <option value="flower">꽃잎</option>
+                        <option value="ticket">티켓</option>
                         <option value="heart">하트</option>
-                        <option value="shield">방패형</option>
+                        <option value="shield">방패</option>
                     </select>
                     <button type="button" class="btn-add-stamp" id="addStampLayerBtn">+ 추가</button>
                     <button type="button" class="stamp-chip" id="stampInvertBtn">음각</button>
                 </div>
-                <div class="stamp-layer-list" id="stampLayerList"></div>
+                <div class="stamp-layer-list" id="stampLayerList" role="group" aria-label="도장 레이어 목록"></div>
             </section>
 
         </div>

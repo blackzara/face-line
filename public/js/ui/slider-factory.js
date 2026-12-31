@@ -99,14 +99,3 @@ function appendRange(container, hdr, item, currentValue, onChange) {
 
     container.append(hdr, row);
 }
-
-export function renderSingleBoxSlider(container, item, currentValue, onChange) {
-    if (!container) return;
-    container.textContent = '';
-    const hdr = document.createElement('div');
-    hdr.className = 'control-header';
-    const label = document.createElement('span');
-    label.textContent = item.label;
-    hdr.appendChild(label);
-    appendRange(container, hdr, item, currentValue, onChange);
-}
