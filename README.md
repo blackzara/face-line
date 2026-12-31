@@ -2,15 +2,18 @@
 
 인물 사진을 보정하고 연필 스케치, 각인용 SVG, 색칠 도안, 도장을 만드는 웹 앱입니다. 사진 분석과 편집은 브라우저에서 실행되며, 결과를 PNG 또는 SVG로 저장할 수 있습니다.
 
+화면과 편집 기능은 HTML, CSS, JavaScript로 구성되어 있습니다. 로컬에서는 Node.js와 Express로 앱 파일을 제공할 수 있습니다.
+
 ## 로컬 실행
 
-저장소 루트에서 Python 3으로 `public/` 폴더를 제공합니다.
+Node.js와 npm이 설치된 환경에서 저장소 루트로 이동합니다. 로컬 `package.json`이 없다면 `npm init -y`로 생성한 뒤 아래 명령을 실행합니다.
 
 ```sh
-python -m http.server 8000 --bind 127.0.0.1 --directory public
+npm install express@5
+node -e "const express = require('express'); const app = express(); app.use(express.static('public', { index: 'faceline.html' })); app.listen(8080, '127.0.0.1');"
 ```
 
-브라우저에서 [Face-line 열기](http://127.0.0.1:8000/faceline.html)를 선택합니다. 앱은 HTTP 주소에서 열어야 JavaScript 모듈과 AI 모델을 불러올 수 있습니다.
+브라우저에서 [Face-line 열기](http://127.0.0.1:8080/)를 선택합니다. HTTP 주소를 통해 JavaScript 모듈과 AI 모델을 불러옵니다. 로컬 Node.js 설정 파일은 Git에서 제외합니다.
 
 ## 앱 설치
 
