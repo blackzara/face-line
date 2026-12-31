@@ -75,9 +75,23 @@ export function renderColoringPage({ gray, width, height }, target, photo, { ang
     return true;
 }
 
-export function beginColoringStroke(target) {
+export function beginColoringStroke(target, deferHistory = false) {
     const drawing = coloringOutlines.get(target);
-    return drawing ? { drawing, changes: new Map() } : null;
+    return drawing ? { drawing, changes: new Map(), deferHistory } : null;
+}
+
+export function finishColoringStroke(target, stroke, cancel = false) {
+    const drawing = coloringOutlines.get(target);
+    if (!stroke?.deferHistory || stroke.drawing !== drawing || !stroke.changes.size) return;
+    if (cancel) {
+        const paint = new Uint32Array(drawing.paint.buffer);
+        const brush = drawing.brush && new Uint32Array(drawing.brush.buffer);
+        for (const [i, previous] of stroke.changes) restoreColoringPixel(drawing, i, previous, paint, brush);
+        redrawColoring(target, drawing);
+        return;
+    }
+    recordColoringEdit(drawing, stroke.changes);
+    target.dispatchEvent(new Event('faceline:coloring-redrawn'));
 }
 
 function rememberPixel(stroke, i, paint, brush) {
@@ -92,6 +106,15 @@ function coloringPixelState(drawing, i, paint, brush) {
     };
 }
 
+function restoreColoringPixel(drawing, i, previous, paint, brush) {
+    if (paint) paint[i] = previous.paint;
+    if (brush) brush[i] = previous.brush;
+    if (drawing.filled) {
+        drawing.fillCount += previous.filled - drawing.filled[i];
+        drawing.filled[i] = previous.filled;
+    }
+}
+
 function blendBrush(data, offset, color, opacity) {
     const remaining = (data[offset + 3] / 255) * (1 - opacity);
     const total = opacity + remaining;
@@ -102,7 +125,7 @@ function blendBrush(data, offset, color, opacity) {
 }
 
 function commitColoringPatch(target, ctx, image, x, y, stroke, newStroke) {
-    if (newStroke) recordColoringEdit(stroke.drawing, stroke.changes);
+    if (newStroke && !stroke.deferHistory) recordColoringEdit(stroke.drawing, stroke.changes);
     ctx.putImageData(image, x, y);
     target.dispatchEvent(new Event('faceline:coloring-redrawn'));
 }
@@ -228,12 +251,7 @@ function stepColoringHistory(target, from, to) {
     if (changes instanceof Map) {
         for (const [i, previous] of changes) {
             changes.set(i, coloringPixelState(drawing, i, paint, brush));
-            if (paint) paint[i] = previous.paint;
-            if (brush) brush[i] = previous.brush;
-            if (drawing.filled) {
-                drawing.fillCount += previous.filled - drawing.filled[i];
-                drawing.filled[i] = previous.filled;
-            }
+            restoreColoringPixel(drawing, i, previous, paint, brush);
             composeColoringPixel(image.data, i * 4, drawing, i);
         }
     } else {

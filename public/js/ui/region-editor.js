@@ -140,11 +140,26 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         overlayCtx.restore();
     }
 
-    function renderBrush(imageRect) {
-        const rect = kind && !subjectMode && brushPosition && !overlay.hidden ?
-            imageRect ?? overlay.getBoundingClientRect() : null;
+    function visibleImageBounds(rect = overlay.getBoundingClientRect()) {
+        const view = viewport.getBoundingClientRect();
+        const left = view.left + viewport.clientLeft;
+        const top = view.top + viewport.clientTop;
+        return {
+            left: Math.max(rect.left, left),
+            right: Math.min(rect.right, left + viewport.clientWidth),
+            top: Math.max(rect.top, top),
+            bottom: Math.min(rect.bottom, top + viewport.clientHeight)
+        };
+    }
+
+    function containsPoint(bounds, x, y) {
+        return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+    }
+
+    function renderBrush(bounds) {
         const { x, y } = brushPosition ?? {};
-        brushOutline.hidden = !rect?.width || !rect.height || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+        brushOutline.hidden = !kind || Boolean(subjectMode) || overlay.hidden || !brushPosition ||
+            !containsPoint(bounds ?? visibleImageBounds(), x, y);
         if (brushOutline.hidden) {
             maskView.style.removeProperty('--region-brush-cutout');
             return;
@@ -181,12 +196,7 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     function showBrushSize() {
         if (!kind || overlay.hidden) return;
         if (!brushPosition) {
-            const rect = overlay.getBoundingClientRect();
-            const view = viewport.getBoundingClientRect();
-            const left = Math.max(rect.left, view.left);
-            const right = Math.min(rect.right, view.right);
-            const top = Math.max(rect.top, view.top);
-            const bottom = Math.min(rect.bottom, view.bottom);
+            const { left, right, top, bottom } = visibleImageBounds();
             if (right <= left || bottom <= top) return;
             brushPosition = { x: (left + right) / 2, y: (top + bottom) / 2 };
         }
@@ -327,28 +337,38 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
 
     function showBrushAt(event) {
         const rect = overlay.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width;
-        const y = (event.clientY - rect.top) / rect.height;
-        brushPosition = { x: event.clientX, y: event.clientY };
-        renderBrush(rect);
-        const position = { x, y, scale: overlay.width / rect.width };
+        const bounds = visibleImageBounds(rect);
+        const position = visiblePointerPoint(event, rect, bounds);
+        brushPosition = position ? { x: event.clientX, y: event.clientY } : null;
+        renderBrush(bounds);
+        if (!position) {
+            if (event.pointerType === 'touch') hideTouchLoupe();
+            return null;
+        }
         if (event.pointerType === 'touch') {
             showTouchLoupe(canvas, {
-                x: x * canvas.width,
-                y: y * canvas.height,
+                x: (event.clientX - rect.left) * canvas.width / rect.width,
+                y: (event.clientY - rect.top) * canvas.height / rect.height,
                 clientX: event.clientX,
                 clientY: event.clientY
-            }, brushSize * position.scale, overlay);
+            }, brushSize * overlay.width / rect.width, overlay);
         }
         return position;
     }
 
-    function point(position) {
-        const { x, y } = toSource.transformPoint({ x: position.x * overlay.width, y: position.y * overlay.height });
-        return {
-            x, y,
-            scale: position.scale * Math.hypot(toSource.a, toSource.b)
-        };
+    function draftPoint(x, y, rect) {
+        return toSource.transformPoint({
+            x: (x - rect.left) * overlay.width / rect.width,
+            y: (y - rect.top) * overlay.height / rect.height
+        });
+    }
+
+    function visiblePointerPoint(event, rect, bounds) {
+        if (!toSource || !containsPoint(bounds, event.clientX, event.clientY)) return null;
+        const { x, y } = draftPoint(event.clientX, event.clientY, rect);
+        if (x < 0 || x >= source.width || y < 0 || y >= source.height) return null;
+        const scale = (overlay.width / rect.width) * Math.hypot(toSource.a, toSource.b);
+        return { x, y, scale, rect, bounds };
     }
 
     function canvasAlpha(draft) {
@@ -395,6 +415,16 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         const ctx = draft.getContext('2d');
         const radius = brushSize * to.scale / 2;
         ctx.save();
+        // Clip in photo coordinates so a brush centered near the viewport edge cannot edit hidden pixels.
+        const { left, right, top, bottom } = to.bounds;
+        const corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+        ctx.beginPath();
+        for (const [x, y] of corners) {
+            const corner = draftPoint(x, y, to.rect);
+            ctx.lineTo(corner.x, corner.y);
+        }
+        ctx.closePath();
+        ctx.clip();
         ctx.globalCompositeOperation = adding ? 'source-over' : 'destination-out';
         ctx.fillStyle = ctx.strokeStyle = MASK_PREVIEW_COLOR;
         ctx.lineWidth = radius * 2;
@@ -438,13 +468,9 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     async function pickSubject(event, action) {
         if (subjectRequest) return;
         const rect = overlay.getBoundingClientRect();
-        const position = point({
-            x: (event.clientX - rect.left) / rect.width,
-            y: (event.clientY - rect.top) / rect.height,
-            scale: 1
-        });
+        const position = visiblePointerPoint(event, rect, visibleImageBounds(rect));
+        if (!position) return;
         const photo = source;
-        if (position.x < 0 || position.y < 0 || position.x >= photo.width || position.y >= photo.height) return;
         if (action === 'remove') {
             const ctx = drafts.get(kind).getContext('2d');
             const alpha = ctx.getImageData(Math.floor(position.x), Math.floor(position.y), 1, 1).data[3];
@@ -488,7 +514,8 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         } else {
             event.preventDefault();
         }
-        const start = point(showBrushAt(event));
+        const start = showBrushAt(event);
+        if (!start) return;
         const mouseOrPen = event.pointerType !== 'touch';
         stroke = { id: event.pointerId, previous: start };
         overlay.setPointerCapture(event.pointerId);
@@ -496,12 +523,15 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     });
     overlay.addEventListener('pointermove', (event) => {
         if (!kind || subjectMode || touches.size > 1) return;
-        const position = showBrushAt(event);
+        const next = showBrushAt(event);
         if (stroke?.id !== event.pointerId) return;
-        const next = point(position);
-        const distance = Math.hypot(next.x - stroke.previous.x, next.y - stroke.previous.y);
-        if (!stroke.before && distance < 3 * next.scale) return;
-        paint(stroke.previous, next);
+        if (!next) {
+            stroke.previous = null;
+            return;
+        }
+        const previous = stroke.previous;
+        if (previous && !stroke.before && Math.hypot(next.x - previous.x, next.y - previous.y) < 3 * next.scale) return;
+        paint(previous ?? next, next);
         stroke.previous = next;
     });
     overlay.addEventListener('pointerenter', (event) => {
@@ -515,7 +545,10 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     });
     overlay.addEventListener('pointerup', (event) => {
         if (stroke?.id === event.pointerId) {
-            if (!stroke.before) paint(stroke.previous, point(showBrushAt(event)));
+            if (!stroke.before && stroke.previous) {
+                const end = showBrushAt(event);
+                if (end) paint(stroke.previous, end);
+            }
             finishStroke();
         }
         touches.delete(event.pointerId);

@@ -2,7 +2,7 @@ import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
 import { redrawSketchAndEngraveFromGray, renderEngravePreview } from './sketch-engine.js';
 import { invalidateStampRaster, getStampPreviewPlacement, getStampViewTransform, renderStampPreview } from './stamp-engine.js';
-import { beginColoringStroke, eraseColoringStroke, undoColoringStroke } from './coloring-page.js';
+import { beginColoringStroke, eraseColoringStroke, finishColoringStroke, undoColoringStroke } from './coloring-page.js';
 import { hideTouchLoupe, showTouchLoupe } from '../ui/touch-loupe.js';
 
 let isErasing = false;
@@ -195,7 +195,7 @@ export function startEraseAt(clientX, clientY, touch = false) {
     if (!pt) return false;
 
     if (tab === 'coloring') {
-        coloringStroke = beginColoringStroke(els.coloringCanvas);
+        coloringStroke = beginColoringStroke(els.coloringCanvas, touch);
         if (!coloringStroke) return false;
     } else {
         const gray = tab === 'stamp' ? state.stampGray : (tab === 'engrave' ? state.engraveGray : state.lastSketchGray);
@@ -226,9 +226,10 @@ export function moveEraseAt(clientX, clientY) {
     drawPaintEraserGuide(pt);
 }
 
-export function endErase() {
+export function endErase(cancelColoring = false) {
     isErasing = false;
     lastErasePt = null;
+    finishColoringStroke(els.coloringCanvas, coloringStroke, cancelColoring);
     coloringStroke = null;
 }
 

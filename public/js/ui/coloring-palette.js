@@ -1,6 +1,6 @@
 import { els } from '../core/dom.js';
 import { isColoringPreview, state } from '../core/state.js';
-import { fillColoringRegion, getColoringHistoryAvailability, redoColoringStroke, resetColoringEdits, undoColoringStroke } from '../engines/coloring-page.js';
+import { fillColoringRegion, finishColoringStroke, getColoringHistoryAvailability, redoColoringStroke, resetColoringEdits, undoColoringStroke } from '../engines/coloring-page.js';
 import { drawColoringBrush, drawColoringToolSample, getColoringBrushDiameter, startColoringBrush } from '../engines/coloring-brush.js';
 import { updateEraserSize } from '../engines/eraser-engine.js';
 import { hideTouchLoupe, showTouchLoupe } from './touch-loupe.js';
@@ -118,13 +118,22 @@ export function initColoringPalette(onSelectTool) {
         }
     }
 
-    function finishBrush() {
+    function finishBrush(cancel = false) {
         guide.hidden = true;
         if (!stroke) return;
-        const { id } = stroke;
+        const { id, brush } = stroke;
         stroke = null;
+        finishColoringStroke(canvas, brush.history, cancel);
         hideTouchLoupe();
         if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
+    }
+
+    function drawActiveStroke(point) {
+        if (stroke.start) {
+            drawColoringBrush(canvas, stroke.brush, stroke.start);
+            stroke.start = null;
+        }
+        drawColoringBrush(canvas, stroke.brush, point);
     }
 
     function imagePoint(event) {
@@ -237,11 +246,16 @@ export function initColoringPalette(onSelectTool) {
         if (!canUseColoringTool()) finishBrush();
     }).observe(els.appContainer, { attributeFilter: ['data-tab', 'data-eraser-active'] });
     viewport.addEventListener('wheel', () => { guide.hidden = true; }, { capture: true, passive: true });
+    viewport.addEventListener('touchstart', (event) => {
+        if (event.touches.length < 2) return;
+        tap = null;
+        finishBrush(true);
+    }, { capture: true, passive: true });
     surface.addEventListener('pointerenter', (event) => showToolPointer(event, imagePoint(event)));
     surface.addEventListener('pointerleave', () => { guide.hidden = true; });
 
     surface.addEventListener('pointerdown', (event) => {
-        if (event.pointerType === 'touch' && !event.isPrimary) finishBrush();
+        if (event.pointerType === 'touch' && !event.isPrimary) finishBrush(true);
         if (!canUseColoringTool() || !event.isPrimary || event.button !== 0) {
             tap = null;
             guide.hidden = true;
@@ -251,12 +265,13 @@ export function initColoringPalette(onSelectTool) {
             const point = imagePoint(event);
             if (!point || point.x < 0 || point.y < 0 || point.x >= canvas.width || point.y >= canvas.height) return;
             const opacity = 100 - transparency.valueAsNumber;
-            const brush = startColoringBrush(canvas, state.coloringTool, color, size.valueAsNumber, opacity);
+            const touch = event.pointerType === 'touch';
+            const brush = startColoringBrush(canvas, state.coloringTool, color, size.valueAsNumber, opacity, touch);
             if (!brush) return;
             event.preventDefault();
-            stroke = { id: event.pointerId, brush };
+            stroke = { id: event.pointerId, brush, start: touch ? point : null };
             surface.setPointerCapture(stroke.id);
-            drawColoringBrush(canvas, brush, point);
+            if (!touch) drawActiveStroke(point);
             showToolPointer(event, point);
             return;
         }
@@ -270,7 +285,7 @@ export function initColoringPalette(onSelectTool) {
                 return;
             }
             const point = imagePoint(event);
-            if (point) drawColoringBrush(canvas, stroke.brush, point);
+            if (point) drawActiveStroke(point);
             showToolPointer(event, point);
             return;
         }
@@ -282,14 +297,14 @@ export function initColoringPalette(onSelectTool) {
     for (const eventName of ['pointercancel', 'lostpointercapture']) {
         surface.addEventListener(eventName, (event) => {
             if (tap?.id === event.pointerId) tap = null;
-            if (stroke?.id === event.pointerId) finishBrush();
+            if (stroke?.id === event.pointerId) finishBrush(true);
         });
     }
 
     surface.addEventListener('pointerup', (event) => {
         if (stroke?.id === event.pointerId) {
             const point = imagePoint(event);
-            if (point && canUseColoringTool()) drawColoringBrush(canvas, stroke.brush, point);
+            if (point && canUseColoringTool()) drawActiveStroke(point);
             finishBrush();
             if (event.pointerType !== 'touch') showToolPointer(event, point);
             return;

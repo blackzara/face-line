@@ -19,6 +19,7 @@ import { resetControlMaskSizes } from './engines/control-mask-size.js';
 import { renderColoringPage } from './engines/coloring-page.js';
 import { initColoringPalette } from './ui/coloring-palette.js';
 import { initTemporaryColors } from './ui/temporary-colors.js';
+import { convertHeicToJpeg, isHeicFile } from './engines/heic-converter.js';
 import { choosePhotoArea } from './ui/photo-crop.js';
 const faceAccessoryLabel = document.getElementById('faceAccessoryLabel');
 const regionEditorPanel = document.getElementById('regionEditor');
@@ -368,19 +369,8 @@ async function decodePhoto(file) {
     try {
         return await loadImageViaObjectUrl(file);
     } catch (error) {
-        const isHeic = /heic|heif/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
-        if (!isHeic) throw error;
-        if (!window.heic2any) {
-            await new Promise((resolve, reject) => {
-                const script = document.createElement('script');
-                script.src = './dist/heic2any.min.js';
-                script.onload = resolve;
-                script.onerror = reject;
-                document.head.appendChild(script);
-            });
-        }
-        const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-        return loadImageViaObjectUrl(Array.isArray(converted) ? converted.at(0) : converted);
+        if (!isHeicFile(file)) throw error;
+        return loadImageViaObjectUrl(await convertHeicToJpeg(file));
     }
 }
 

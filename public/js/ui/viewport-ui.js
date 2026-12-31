@@ -649,7 +649,7 @@ export function initViewportEvents({ onRenderStampRows }) {
     els.sliderViewport.addEventListener('touchstart', (e) => {
         if (e.touches.length === 1 && e.target.matches?.('#regionEditorOverlay, .part-mask-handle')) return;
         if (e.touches.length === 2) {
-            endErase();
+            endErase(true);
             clearAllOverlays();
             isTouchPanning = false;
             draggingStampLayer = null;
@@ -741,10 +741,10 @@ export function initViewportEvents({ onRenderStampRows }) {
         }
     }, { passive: false, capture: true });
 
-    const finishTouch = () => {
+    const finishTouch = (event) => {
         clearAllOverlays();
         draggingStampLayer = null;
-        endErase();
+        endErase(event.type === 'touchcancel');
         pinchStartDist = 0;
         isTouchPanning = false;
     };

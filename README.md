@@ -88,6 +88,9 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 
 ## 최근 변경사항
 
+- 문의·피드백에 이미지 여러 장을 합계 5MB까지 첨부할 수 있습니다. 선택한 이미지는 바로 미리 볼 수 있고, 개별 삭제와 첨부 용량 확인을 지원합니다.
+- 모바일에서 두 손가락으로 확대·축소를 시작하면 색칠과 지우개 입력을 취소합니다. 배경 삭제와 보정 제외 브러시는 화면에 보이는 이미지 범위 안에서만 적용합니다.
+- 도장 등에서 임시 색상 칸에 현재 선택된 색상과 같은 색도 담을 수 있습니다.
 - 스케치와 각인을 한 버튼으로 전환하고, 색칠과 도장 탭 노출을 모드에 맞췄습니다. 미리보기 높이를 다섯 탭에서 통일하고 탭 스와이프를 전환 점 영역에 배치했습니다.
 - 각인 보정 목록에 선 추출 기준을 넣고, 각인 패널을 위아래로 전환할 수 있게 했습니다. 색칠·각인·도장의 색상 팔레트와 임시 색상 두 칸을 통일했습니다. 각인과 도장에 지우개 초기화·되돌리기·다시 실행을 추가했습니다.
 - 도장 테두리 추가를 10개로 제한하고, 긴 도형 이름을 두 줄로 표시합니다. 이미지 행과 테두리의 슬라이더·체크박스·삭제 버튼을 정렬했습니다. 레이어가 늘어나면 저장·프린트 패널이 아래로 이동합니다.
@@ -129,11 +132,13 @@ AI 모델 로딩이 끝나면 **사진 선택**으로 이미지를 엽니다. **
 - **Google MagicTouch**는 사용자가 누른 위치를 바탕으로 피사체를 분리하는 모델입니다. Apache 2.0이 적용됩니다. [MagicTouch 고지](public/ai/magic-touch-NOTICE.txt) · [Apache 2.0 원문](public/ai/magic-touch-LICENSE.txt)
 - **heic2any**는 브라우저에서 HEIC·HEIF를 변환하는 데 사용합니다. 래퍼는 MIT로 공개되어 있고, 번들에는 LGPL 조건이 적용되는 libheif와 libde265 코드가 포함되어 있습니다. 번들의 재배포 조건은 원 프로젝트에서 검토가 제기된 상태입니다. [heic2any 라이선스](https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md) · [libheif 라이선스](https://github.com/strukturag/libheif/blob/master/COPYING) · [libde265 라이선스](https://github.com/strukturag/libde265/blob/master/COPYING) · [업스트림 이슈](https://github.com/alexcorvi/heic2any/issues/59)
 
-### Web3Forms 문의 서비스
+### 문의·피드백 서비스
 
-저장·프린트 아래 **문의·피드백**에서 닉네임, 회신 이메일, 문의 내용을 입력해 보낼 수 있습니다. 문의는 Web3Creative가 운영하는 Web3Forms를 통해 전달되며, 접수 결과는 같은 창에 표시됩니다. 서비스에는 [이용약관](https://web3forms.com/terms), [허용 사용 정책](https://web3forms.com/acceptable-use), [개인정보 처리방침](https://web3forms.com/privacy), 해당하는 경우 [데이터 처리 계약](https://web3forms.com/dpa)이 적용됩니다.
+저장·프린트 아래 **문의·피드백**에서 닉네임, 회신 이메일, 문의 내용을 입력해 보낼 수 있습니다. JPG·PNG·HEIC·HEIF 이미지를 합계 5MB까지 여러 개 첨부할 수 있습니다. 접수 결과는 같은 창에서 확인합니다.
 
-Web3Forms의 [React 플러그인](https://github.com/web3forms/web3forms-react)은 MIT 라이선스로 공개되어 있습니다. 페이스라인은 이 플러그인을 포함하지 않습니다.
+- 첨부 문의는 Basin으로 보내고, 접수가 명시적으로 거절되면 FormSubmit으로 전환합니다. 첨부 없는 문의는 Web3Forms로 보냅니다. 접수 여부가 불확실한 통신 오류에서는 자동 재전송을 중단합니다.
+- 무료 플랜 기준 Basin과 FormSubmit은 각각 월 50건, Web3Forms는 첨부 없이 월 250건입니다. 사이트는 서비스별 월간 사용량을 조회하지 않습니다. FormSubmit은 월 50건 이후에도 접수 성공을 반환할 수 있으며, 이 경우 문의를 저장하고 이메일 알림은 보류합니다. [Basin 플랜](https://docs.usebasin.com/plan-comparison/) · [FormSubmit 요금제](https://formsubmit.app/pricing) · [Web3Forms 요금제](https://web3forms.com/pricing)
+- FormSubmit으로 보내는 파일 합계가 4MB를 넘으면 Vercel Blob 브라우저 클라이언트로 비공개 저장소에 직접 업로드합니다. Basin의 수신 주소와 이메일 제목 `[페이스라인] 문의·피드백`은 해당 폼의 알림 설정에서 지정합니다. [Vercel Blob 클라이언트](https://www.npmjs.com/package/@vercel/blob/v/3.0.1) · [Basin 이메일 알림](https://docs.usebasin.com/email-notifications/overview/) · [FormSubmit 이메일 알림](https://formsubmit.app/docs/email-notifications)
 
 ## 소스 구성
 

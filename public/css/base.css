@@ -116,9 +116,74 @@ body {
     resize: vertical;
 }
 
+.feedback-attachment-preview {
+    --feedback-thumbnail-width: 72px;
+    --feedback-thumbnail-height: 88px;
+    --feedback-remove-overhang: 4px;
+    min-width: 0;
+    min-height: calc(var(--feedback-thumbnail-height) + var(--feedback-remove-overhang) + 10px);
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+#feedbackAttachmentList:not([hidden]) {
+    display: flex;
+    gap: 8px;
+    padding-block-start: var(--feedback-remove-overhang);
+    padding-inline-end: var(--feedback-remove-overhang);
+    overflow-x: auto;
+    list-style: none;
+}
+
+#feedbackAttachmentList li {
+    position: relative;
+    flex: 0 0 var(--feedback-thumbnail-width);
+    min-width: 0;
+    font-size: 0.72rem;
+}
+
+.feedback-thumbnail {
+    display: grid;
+    place-items: center;
+    height: var(--feedback-thumbnail-height);
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--control-disabled-bg);
+    color: var(--muted);
+}
+
+.feedback-thumbnail img {
+    width: 100%;
+    height: var(--feedback-thumbnail-height);
+    object-fit: cover;
+    object-position: center;
+}
+
+.feedback-remove-attachment {
+    position: absolute;
+    top: calc(-1 * var(--feedback-remove-overhang));
+    right: calc(-1 * var(--feedback-remove-overhang));
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 0.85rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
 .feedback-info {
     color: var(--muted);
     font-size: 0.8rem;
+}
+
+.feedback-privacy {
+    text-align: center;
 }
 
 #sendFeedback:disabled {

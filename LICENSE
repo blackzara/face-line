@@ -140,15 +140,15 @@ of your licenses.
 - Google Face Landmarker and Selfie Multiclass Segmenter, Apache-2.0. [Face Landmarker](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) · [Selfie Multiclass Segmenter](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass)
 - Google MagicTouch, Apache-2.0. [Notice](public/ai/magic-touch-NOTICE.txt) · [License text](public/ai/magic-touch-LICENSE.txt)
 - heic2any (browser HEIC/HEIF conversion). The wrapper is released under MIT. Bundled libheif and libde265 code is subject to LGPL terms. The upstream project has an open issue about bundle redistribution. [heic2any license](https://github.com/alexcorvi/heic2any/blob/master/LICENSE.md) · [libheif license](https://github.com/strukturag/libheif/blob/master/COPYING) · [libde265 license](https://github.com/strukturag/libde265/blob/master/COPYING) · [Upstream issue](https://github.com/alexcorvi/heic2any/issues/59)
+- Vercel Blob browser client, Apache-2.0, loaded for large feedback attachments. [Package and license](https://www.npmjs.com/package/@vercel/blob/v/3.0.1)
 
-### Web3Forms
+### Hosted Contact Form Services
 
-Face-line submits contact form entries through Web3Forms, a hosted contact
-form API operated by Web3Creative. The service is governed by the provider's
-terms and policies below. The PolyForm license above applies to Face-line
-software.
+Face-line uses hosted contact form services to accept feedback. The privacy
+policy and terms of the service that receives the submission apply.
 
-- [Web3Forms Terms and Conditions](https://web3forms.com/terms)
-- [Web3Forms Acceptable Use Policy](https://web3forms.com/acceptable-use)
-- [Web3Forms Privacy Policy](https://web3forms.com/privacy)
-- [Web3Forms Data Processing Agreement](https://web3forms.com/dpa), where applicable
+- Basin ([privacy policy](https://usebasin.com/privacy), [terms of service](https://usebasin.com/terms))
+- FormSubmit ([privacy policy](https://formsubmit.app/legal/privacy), [terms of service](https://formsubmit.app/legal/terms))
+- Web3Forms ([privacy policy](https://web3forms.com/privacy), [terms of service](https://web3forms.com/terms))
+
+The PolyForm license above applies to Face-line software.

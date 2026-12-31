@@ -57,10 +57,10 @@ export function getColoringBrushDiameter(tool, size, pressure) {
     return 2 * extent * dabRadius(baseRadius(size, preset), strength);
 }
 
-export function startColoringBrush(canvas, tool, hex, size, opacity) {
+export function startColoringBrush(canvas, tool, hex, size, opacity, deferHistory = false) {
     const preset = brushes[tool];
     if (!preset || opacity <= 0) return null;
-    const history = beginColoringStroke(canvas);
+    const history = beginColoringStroke(canvas, deferHistory);
     if (!history) return null;
     const color = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
     const radius = baseRadius(size, preset);
