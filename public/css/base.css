@@ -50,8 +50,9 @@ body {
 
 .export-notice {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
+    column-gap: 12px;
     margin-top: 5px;
     padding-inline: 14px;
     color: var(--muted);
@@ -65,14 +66,35 @@ body {
 
 .export-feedback {
     justify-self: end;
+    max-width: 100%;
+    text-align: end;
 }
 
 .export-feedback button {
+    appearance: none;
     border: 0;
     background: transparent;
     font: inherit;
+    text-align: inherit;
     text-decoration: underline;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.export-feedback button:focus {
+    outline: none;
+}
+
+.export-feedback button:focus-visible {
+    background-color: var(--button-pressed-bg);
+    border-radius: 3px;
+    text-decoration-thickness: 2px;
+}
+
+@media (max-width: 360px) {
+    .export-notice {
+        padding-inline: 8px;
+    }
 }
 
 #feedbackForm label {
