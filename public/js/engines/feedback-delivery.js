@@ -31,11 +31,11 @@ async function uploadFormSubmitAttachments(endpoint, field, files, onUploadProgr
     return references;
 }
 
-async function post(endpoint, data) {
+async function post(endpoint, body, headers = {}) {
     const response = await fetch(endpoint, {
         method: 'POST',
-        headers: { Accept: 'application/json' },
-        body: data,
+        headers: { Accept: 'application/json', ...headers },
+        body,
     });
     const result = await response.json().catch(() => null);
     return { response, result };
@@ -76,13 +76,18 @@ async function sendViaFormSubmit(endpoint, fields, attachmentField, files, total
 }
 
 async function sendViaWeb3Forms(fields) {
-    const data = new FormData();
-    for (const field of ['name', 'email', 'message']) data.set(field, fields.get(field));
-    data.set('access_key', web3FormsAccessKey);
-    data.set('subject', fields.get('_subject'));
-    data.set('botcheck', fields.get('_gotcha'));
+    const data = {
+        name: fields.get('name'),
+        email: fields.get('email'),
+        message: fields.get('message'),
+        access_key: web3FormsAccessKey,
+        subject: fields.get('_subject'),
+        botcheck: fields.get('_gotcha'),
+    };
 
-    const { response, result } = await post(web3FormsUrl, data);
+    const { response, result } = await post(web3FormsUrl, JSON.stringify(data), {
+        'Content-Type': 'application/json',
+    });
     if (response.ok && result?.success === true) return true;
     if (response.status === 429 && result?.success === false) return false;
     throw new Error('Web3Forms submission could not be confirmed');
