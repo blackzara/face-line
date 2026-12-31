@@ -48,6 +48,18 @@ body {
     margin-bottom: 0;
 }
 
+.export-notice {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    margin-top: 5px;
+    color: var(--muted);
+}
+
+.export-notice a {
+    color: #1d4ed8;
+}
+
 @media screen and (hover: hover) and (pointer: fine) {
     #appContainer {
         --fit-export-panel: 1;
