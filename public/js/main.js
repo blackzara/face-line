@@ -641,6 +641,7 @@ els.reset.addEventListener('click', () => {
         state.stampEraseHistory = [];
         state.stampEraseRedo = [];
         state.stampLayers = Array.of();
+        state.stampTextPlacementIndex = 0;
         ensureImageStampLayer();
         state.activeStampLayerId = state.stampLayers.at(0).id;
         state.stampInvert = false;

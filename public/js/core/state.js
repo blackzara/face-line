@@ -22,6 +22,7 @@ export const state = {
     engraveColor: '#000000',
     stampColor: '#000000',
     stampLayers: [],
+    stampTextPlacementIndex: 0,
     stampInvert: false,
     activeStampLayerId: null,
     stampMeta: null,

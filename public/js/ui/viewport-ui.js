@@ -215,8 +215,9 @@ function moveStampLayerDrag(clientX, clientY) {
     const rect = els.stampCanvas.getBoundingClientRect();
     const viewScale = Math.min(rect.width / els.stampCanvas.width, rect.height / els.stampCanvas.height);
     const ds = viewScale > 0 ? 1 / (viewScale * state.zoomScale) : 1;
-    const nextX = layer._origOffX + (clientX - stampDragStartX) * ds;
-    const nextY = layer._origOffY + (clientY - stampDragStartY) * ds;
+    const direction = layer.type === 'text' ? layer.textDir || 'horizontal' : null;
+    const nextX = direction === 'horizontal' ? 0 : layer._origOffX + (clientX - stampDragStartX) * ds;
+    const nextY = direction === 'vertical' ? 0 : layer._origOffY + (clientY - stampDragStartY) * ds;
 
     if (layer.offX === nextX && layer.offY === nextY) return true;
     layer.offX = nextX;

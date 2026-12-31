@@ -47,7 +47,7 @@ export const els = {
     printResult:      document.getElementById('printResult'),
     printSettingsDialog: document.getElementById('printSettingsDialog'),
     pngSaveDialog:    document.getElementById('pngSaveDialog'),
-    stampSaveDialog:  document.getElementById('stampSaveDialog')
+    formatSaveDialog: document.getElementById('formatSaveDialog')
 };
 
 /**

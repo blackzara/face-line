@@ -108,20 +108,18 @@ function createTransparentPhoto(source) {
 const PNG_NAMES = {
     photo: ['photo_retouched_white.png', 'photo_retouched.png'],
     sketch: ['pencil_sketch_white.png', 'pencil_sketch_transparent.png'],
+    engrave: ['engraving_white.png', 'engraving_transparent.png'],
     stamp: ['stamp_white.png', 'stamp_transparent.png'],
     coloring: ['coloring_page.png', 'coloring_page_transparent.png']
 };
 
+const FORMAT_SAVE_TITLES = { engrave: '각인 저장', stamp: '도장 저장' };
+
 export function syncExportButtons() {
     const hasContent = Boolean(state.sourceCanvasSafe) || canSaveStampAlone();
     els.saveResult.disabled = els.printResult.disabled = !hasContent;
-    if (state.currentTab === 'engrave') {
-        els.saveResult.removeAttribute('aria-haspopup');
-        els.saveResult.removeAttribute('aria-controls');
-    } else {
-        els.saveResult.setAttribute('aria-haspopup', 'dialog');
-        els.saveResult.setAttribute('aria-controls', state.currentTab === 'stamp' ? 'stampSaveDialog' : 'pngSaveDialog');
-    }
+    const dialog = FORMAT_SAVE_TITLES[state.currentTab] ? els.formatSaveDialog : els.pngSaveDialog;
+    els.saveResult.setAttribute('aria-controls', dialog.id);
 }
 
 export function initExportEvents() {
@@ -198,8 +196,9 @@ export function initExportEvents() {
 
     const pngForm = els.pngSaveDialog.querySelector('form');
     const transparentBackground = pngForm.elements.namedItem('transparent');
-    const stampForm = els.stampSaveDialog.querySelector('form');
-    const stampTransparent = stampForm.elements.namedItem('transparent');
+    const formatForm = els.formatSaveDialog.querySelector('form');
+    const formatTransparent = formatForm.elements.namedItem('transparent');
+    const formatTitle = document.getElementById('formatSaveTitle');
 
     function openPngDialog() {
         pngForm.reset();
@@ -221,10 +220,11 @@ export function initExportEvents() {
     }
 
     els.saveResult.addEventListener('click', () => {
-        if (state.currentTab === 'engrave') saveSvg();
-        else if (state.currentTab === 'stamp') {
-            stampForm.reset();
-            els.stampSaveDialog.showModal();
+        const title = FORMAT_SAVE_TITLES[state.currentTab];
+        if (title) {
+            formatTitle.textContent = title;
+            formatForm.reset();
+            els.formatSaveDialog.showModal();
         } else openPngDialog();
     });
     pngForm.querySelector('button[value="cancel"]').addEventListener('click', () => els.pngSaveDialog.close());
@@ -233,12 +233,12 @@ export function initExportEvents() {
         els.pngSaveDialog.close();
         exportPng(!transparentBackground.checked);
     });
-    stampForm.addEventListener('submit', (event) => {
+    formatForm.addEventListener('submit', (event) => {
         const format = event.submitter?.value;
         if (format !== 'png' && format !== 'svg') return;
         event.preventDefault();
-        els.stampSaveDialog.close();
-        if (format === 'png') exportPng(!stampTransparent.checked);
+        els.formatSaveDialog.close();
+        if (format === 'png') exportPng(!formatTransparent.checked);
         else saveSvg();
     });
     els.printResult.addEventListener('click', () => {

@@ -5,6 +5,13 @@ import { ensureImageStampLayer, renderStampPreview } from '../engines/stamp-engi
 import { updateZoomBadge, updateDimensionDisplay, applyCanvasZoomTransform } from './viewport-ui.js';
 
 const MAX_STAMP_BORDERS = 10;
+const STAMP_TEXT_PLACEMENTS = [
+    { direction: 'vertical', x: -1, y: 0 },
+    { direction: 'vertical', x: 1, y: 0 },
+    { direction: 'horizontal', x: 0, y: 1 },
+    { direction: 'horizontal', x: 0, y: -1 },
+    { direction: 'vertical', x: 0, y: 0 }
+];
 
 function syncStampAddButton() {
     const reachedLimit = els.stampShapeSelect.value !== 'text'
@@ -221,6 +228,8 @@ export function renderStampLayerRows() {
             fontSel.addEventListener('change', () => { layer.fontFamily = fontSel.value; renderStampPreview(updateDimensionDisplay); });
             dirSel.addEventListener('change', () => {
                 layer.textDir = dirSel.value;
+                if (layer.textDir === 'vertical') layer.offY = 0;
+                else layer.offX = 0;
                 renderStampPreview(updateDimensionDisplay);
             });
             curveChk.addEventListener('change', () => {
@@ -321,19 +330,22 @@ export function initStampUIEvents() {
         const newId = Date.now() + Math.random();
 
         if (shape === 'text') {
-            const textCount = state.stampLayers.filter((l) => l.type === 'text').length;
+            const placementIndex = state.stampTextPlacementIndex;
+            const { direction, x, y } = STAMP_TEXT_PLACEMENTS[placementIndex];
+            const distance = Math.min(els.stampCanvas.width, els.stampCanvas.height) / 4;
             state.stampLayers.push({
                 id: newId,
                 type: 'text',
                 text: '',
                 fontFamily: STAMP_FONTS[0].value,
-                textDir: 'horizontal',
+                textDir: direction,
                 textCurve: 'curved',
                 fontPt: 24,
-                offX: 0,
-                offY: textCount === 0 ? 150 : -150,
+                offX: x * distance,
+                offY: y * distance,
                 locked: false
             });
+            state.stampTextPlacementIndex = Math.min(placementIndex + 1, STAMP_TEXT_PLACEMENTS.length - 1);
         } else {
             const borderLayers = state.stampLayers.filter((l) => l.type === 'border');
             if (borderLayers.length >= MAX_STAMP_BORDERS) return;
