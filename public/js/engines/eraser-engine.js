@@ -108,7 +108,7 @@ export function drawPaintEraserGuide(pt) {
 
 function getActiveCanvasCoords(clientX, clientY, touch) {
     const tCvs = eraserCanvases[state.currentTab];
-    if (!tCvs || !tCvs.width) return null;
+    if (!tCvs?.width || tCvs.parentElement.classList.contains('region-editing')) return null;
     const rect = tCvs.getBoundingClientRect();
     // object-fit: contain으로 생기는 양쪽 또는 위아래 여백 제외
     const scale = Math.min(rect.width / tCvs.width, rect.height / tCvs.height);

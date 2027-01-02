@@ -260,7 +260,7 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
     }
 
     function canEditOnTab() {
-        return ['photo', 'sketch', 'engrave'].includes(app.dataset.tab);
+        return Boolean(activeCanvas());
     }
 
     function activeCanvas() {
@@ -689,7 +689,6 @@ export function initRegionEditor({ onApply, onDraftChange, onVisibilityChange })
         canvasObserver.observe(target, { attributeFilter: ['width', 'height'] });
         zoomObserver.observe(target.parentElement, { attributeFilter: ['style'] });
     }
-    zoomObserver.observe(els.sliderTrack, { attributeFilter: ['style'] });
     new MutationObserver(sync).observe(app, { attributeFilter: ['data-tab'] });
     return { sync, commitDraft };
 }

@@ -1,15 +1,24 @@
 import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
-import { STAMP_FONTS } from '../config/stamp-config.js';
+import { clampStampImageScale, STAMP_FONTS, STAMP_PRESETS, STAMP_PRINT_DPI } from '../config/stamp-config.js';
+import { getPreviewPaper } from '../ui/preview-settings.js';
+import { drawStampSheet } from './stamp-sheet.js';
 import { isAiOptimized, optimizeStampInk } from './optimization.js';
 import { getVisibleAccessoryMask } from './face-accessory.js';
+import { getForegroundMaskWithFallback } from './illustration-background.js';
 
 export const getImageStampLayer = () => state.stampLayers.find((l) => l.type === 'image') || null;
 export function getActiveStampLayer() {
     const layer = state.stampLayers.find((item) => item.id === state.activeStampLayerId);
     return layer?.type === 'image' && !state.sourceCanvasSafe ? null : layer ?? null;
 }
+export const getStampPreset = () => STAMP_PRESETS[state.stampPreset] ?? null;
 export const hasStandaloneStamp = () => state.stampLayers.some((layer) => layer.type !== 'image');
+
+export function getStampPresetRadii(side, preset) {
+    const scale = side * 0.45 / Math.max(preset.width, preset.height);
+    return { rx: preset.width * scale, ry: preset.height * scale };
+}
 
 export function ensureImageStampLayer() {
     let imgLayer = getImageStampLayer();
@@ -25,6 +34,7 @@ export function ensureImageStampLayer() {
         state.stampLayers.unshift(imgLayer);
         state.activeStampLayerId = imgLayer.id;
     } else {
+        imgLayer.scalePct = clampStampImageScale(imgLayer.scalePct ?? 100);
         const idx = state.stampLayers.indexOf(imgLayer);
         if (idx > 0) {
             state.stampLayers.splice(idx, 1);
@@ -171,24 +181,45 @@ export function getStampViewTransform() {
     };
 }
 
-export function getStampPreviewPlacement() {
+export function getStampPreviewPlacement({ visibleInk = false } = {}) {
     if (!state.stampMeta) return null;
-    const { dx, dy, dw, dh } = state.stampMeta;
+    const placement = visibleInk && state.stampMeta.inkBounds ? state.stampMeta.inkBounds : state.stampMeta;
+    const { dx, dy, dw, dh } = placement;
     const { scale, x, y } = getStampViewTransform();
     return { dx: dx * scale + x, dy: dy * scale + y, dw: dw * scale, dh: dh * scale };
 }
 
 export function renderStampPreview(onDimensionUpdate = null) {
     if (!els.stampCanvas) return;
-    drawStamp(els.stampCanvas);
+    const canvas = els.stampCanvas;
+    drawStamp(canvas);
+    if (state.stampFill) {
+        // Reset the single stamp's view transform and clip before painting the sheet.
+        canvas.width = canvas.width;
+        drawStampFillPage(canvas.getContext('2d'), getPreviewPaper());
+    }
     els.stampCanvas.dispatchEvent(new Event('faceline:stamp-redrawn'));
     onDimensionUpdate?.();
+}
+
+export function getStampArtworkScale() {
+    const preset = getStampPreset();
+    if (!preset) return 1;
+    const { width, height } = els.stampCanvas;
+    const { rx } = getStampPresetRadii(Math.min(width, height), preset);
+    return (preset.width / getPreviewPaper().width) * width / (2 * rx);
 }
 
 export function createStampExportCanvas() {
     const canvas = document.createElement('canvas');
     drawStamp(canvas);
     return canvas;
+}
+
+export function drawStampFillPage(ctx, paper) {
+    const hasPhoto = Boolean(state.sourceCanvasSafe);
+    const hasWatermark = hasPhoto && !els.sliderViewport.hasAttribute('data-watermark-excluded');
+    drawStampSheet(ctx, paper, createStampExportCanvas(), getStampPreset(), hasPhoto, hasWatermark);
 }
 
 let stampInput;
@@ -199,25 +230,29 @@ function syncStampInk(scalePct) {
     const { width, height } = els.engraveCanvas;
     const angle = state.photoPartConfigs.all.angle;
     const mode = isAiOptimized('stamp') ? (scalePct <= 80 ? 'small' : 'regular') : 'off';
+    const excluded = mode === 'off' ? null : getVisibleAccessoryMask(width, height);
+    const foreground = mode !== 'off' && els.bgRemoveChk.checked ? getForegroundMaskWithFallback(width, height) : null;
     const sameGeometry = stampInput?.photo === photo && stampInput.width === width &&
         stampInput.height === height && stampInput.angle === angle;
-    if (sameGeometry && stampInput.ink === ink && stampInput.mode === mode && stampInput.erased === erased) return;
+    if (sameGeometry && stampInput.ink === ink && stampInput.mode === mode && stampInput.erased === erased &&
+        stampInput.excluded === excluded && stampInput.foreground === foreground) return;
     if (!sameGeometry) {
         state.stampErased = null;
         state.stampEraseHistory = [];
         state.stampEraseRedo = [];
     }
     const layout = ink.slice();
-    const optimized = mode === 'off' ? layout : optimizeStampInk(ink, width, height, scalePct, getVisibleAccessoryMask(width, height));
     if (state.stampErased) {
         for (let i = 0; i < layout.length; i++) {
-            if (!state.stampErased[i]) continue;
-            layout[i] = optimized[i] = 255;
+            if (state.stampErased[i]) layout[i] = 255;
         }
     }
+    const optimized = mode === 'off' ? layout : optimizeStampInk(layout, width, height, scalePct, {
+        excluded, erased: state.stampErased, foreground
+    });
     state.stampGray = optimized;
     state.stampLayoutGray = layout;
-    stampInput = { photo, width, height, angle, mode, ink, erased: state.stampErased };
+    stampInput = { photo, width, height, angle, mode, ink, erased: state.stampErased, excluded, foreground };
 }
 
 let stampRaster;
@@ -274,21 +309,38 @@ function drawStamp(canvas) {
     const baseH = hasImage ? els.engraveCanvas.height : 500;
     const rectW = els.stampCanvas.clientWidth || (els.sliderViewport ? els.sliderViewport.clientWidth : 800);
     const rectH = els.stampCanvas.clientHeight || Math.max(280, Math.round(window.innerHeight * 0.56));
-    const realAspect = Math.max(0.5, rectW / Math.max(1, rectH));
+    const preset = getStampPreset();
+    const paper = preset ? getPreviewPaper() : null;
+    const realAspect = paper ? paper.width / paper.height : Math.max(0.5, rectW / Math.max(1, rectH));
 
     const sh = Math.max(baseH, 600);
     const sw = Math.round(sh * realAspect);
-    canvas.width = sw;
-    canvas.height = sh;
-
     const side = Math.min(sw, sh), cx = sw / 2, cy = sh / 2;
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, sw, sh);
     const isPreview = canvas === els.stampCanvas;
+    const presetRadii = preset && getStampPresetRadii(side, preset);
+    const exportPreset = preset && !isPreview;
+    const pixelsPerMm = STAMP_PRINT_DPI / 25.4;
+    canvas.width = exportPreset ? Math.round(preset.width * pixelsPerMm) : sw;
+    canvas.height = exportPreset ? Math.round(preset.height * pixelsPerMm) : sh;
+    const ctx = canvas.getContext('2d');
     if (isPreview) {
         // 화면 영역 밖의 도장 선도 축소하면 다시 보이도록 그리기 전에 배율을 적용한다.
         const { scale, x, y } = getStampViewTransform();
         ctx.setTransform(scale, 0, 0, scale, x, y);
+    }
+
+    let artworkScaleX = 1, artworkScaleY = 1;
+    if (preset) {
+        const targetW = exportPreset ? canvas.width : sw * preset.width / paper.width;
+        const targetH = exportPreset ? canvas.height : sh * preset.height / paper.height;
+        artworkScaleX = targetW / (2 * presetRadii.rx);
+        artworkScaleY = targetH / (2 * presetRadii.ry);
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.scale(artworkScaleX, artworkScaleY);
+        ctx.translate(-cx, -cy);
+        ctx.beginPath();
+        ctx.rect(cx - presetRadii.rx, cy - presetRadii.ry, 2 * presetRadii.rx, 2 * presetRadii.ry);
+        ctx.clip();
     }
 
     const getLayerGeom = (l) => {
@@ -297,14 +349,19 @@ function drawStamp(canvas) {
         let rx = maxR * pct, ry = maxR * pct;
         if (l.shape === 'ovalH') ry *= 0.72;
         else if (l.shape === 'ovalV') rx *= 0.72;
+        if (presetRadii) {
+            rx = Math.min(rx, presetRadii.rx * pct);
+            ry = Math.min(ry, presetRadii.ry * pct);
+        }
         return { rx, ry, cx, cy };
     };
 
     const borderLayers = state.stampLayers.filter((l) => l.type === 'border');
     const textLayers = state.stampLayers.filter((l) => l.type === 'text' && (l.text || '').trim());
     const sortedBySize = borderLayers.slice().sort((a, b) => b.size - a.size);
-    const outerLayer = sortedBySize[0] || null;
-    const outerG = outerLayer ? getLayerGeom(outerLayer) : { rx: (side / 2) * 0.92, ry: (side / 2) * 0.92, cx, cy };
+    const outerLayer = sortedBySize[0];
+    const outerG = outerLayer ? getLayerGeom(outerLayer)
+        : { rx: presetRadii?.rx ?? side * 0.46, ry: presetRadii?.ry ?? side * 0.46, cx, cy };
     const innerLayer = sortedBySize.at(-1);
     const innerG = innerLayer && getLayerGeom(innerLayer);
     const innerInset = innerLayer?.thick ?? 6;
@@ -328,18 +385,18 @@ function drawStamp(canvas) {
         const { inkCanvas, inkMinX, inkMaxX, inkMinY, inkMaxY, hasInk } = getStampRaster(baseW, baseH, color);
 
         const imgScale = (imgLayer.scalePct || 100) / 100;
-        const baseArea = side * 0.72;
-
         let fitRatio = 1.0, drawW = baseW, drawH = baseH, drawX = 0, drawY = 0, inkVisibleW = baseW, inkVisibleH = baseH;
-        const boundW = innerG ? Math.max(8, innerG.rx - innerInset) * 2 : sw;
-        const boundH = innerG ? Math.max(8, innerG.ry - innerInset) * 2 : sh;
+        const boundW = innerG ? Math.max(8, innerG.rx - innerInset) * 2 : presetRadii ? presetRadii.rx * 2 : sw;
+        const boundH = innerG ? Math.max(8, innerG.ry - innerInset) * 2 : presetRadii ? presetRadii.ry * 2 : sh;
+        const baseWLimit = presetRadii ? boundW : side * 0.72;
+        const baseHLimit = presetRadii ? boundH : side * 0.72;
 
         if (hasInk) {
             const inkW = Math.max(10, inkMaxX - inkMinX + 1);
             const inkH = Math.max(10, inkMaxY - inkMinY + 1);
-            const inkCenterX = (inkMinX + inkMaxX) / 2;
-            const inkCenterY = (inkMinY + inkMaxY) / 2;
-            fitRatio = Math.min(baseArea / inkW, baseArea / inkH) * imgScale;
+            const inkCenterX = (inkMinX + inkMaxX + (preset ? 1 : 0)) / 2;
+            const inkCenterY = (inkMinY + inkMaxY + (preset ? 1 : 0)) / 2;
+            fitRatio = Math.min(baseWLimit / inkW, baseHLimit / inkH) * imgScale;
             drawW = baseW * fitRatio;
             drawH = baseH * fitRatio;
 
@@ -356,7 +413,7 @@ function drawStamp(canvas) {
             drawY = cy - inkCenterY * fitRatio + imgLayer.offY;
 
         } else {
-            fitRatio = Math.min(baseArea / baseW, baseArea / baseH) * imgScale;
+            fitRatio = Math.min(baseWLimit / baseW, baseHLimit / baseH) * imgScale;
             drawW = baseW * fitRatio;
             drawH = baseH * fitRatio;
             inkVisibleW = drawW;
@@ -369,7 +426,17 @@ function drawStamp(canvas) {
             drawY = cy - drawH / 2 + (imgLayer.offY || 0);
         }
 
-        if (isPreview) state.stampMeta = { dx: drawX, dy: drawY, dw: drawW, dh: drawH };
+        if (isPreview) {
+            const dx = cx + (drawX - cx) * artworkScaleX;
+            const dy = cy + (drawY - cy) * artworkScaleY;
+            const inkBounds = hasInk ? {
+                dx: dx + inkMinX * fitRatio * artworkScaleX,
+                dy: dy + inkMinY * fitRatio * artworkScaleY,
+                dw: inkVisibleW * artworkScaleX,
+                dh: inkVisibleH * artworkScaleY
+            } : null;
+            state.stampMeta = { dx, dy, dw: drawW * artworkScaleX, dh: drawH * artworkScaleY, inkBounds };
+        }
         ctx.save();
         if (innerLayer) {
             buildStampPath(ctx, innerLayer.shape, innerG.cx, innerG.cy, innerG.rx, innerG.ry, innerInset);
@@ -443,5 +510,4 @@ function drawStamp(canvas) {
     } else {
         drawStampImage(); drawStampTexts(); drawStampBorders();
     }
-
 }

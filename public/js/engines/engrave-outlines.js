@@ -166,16 +166,31 @@ function joinToInk(ink, existing, index, width, height, radius, allowed) {
     for (const pixel of between) ink[pixel] = 0;
 }
 
-export function applyEngraveOutlines(ink, gray, width, height, outlines, amount, excluded, sourcePixels, erased = state.engraveErased) {
+function reinforceStroke(ink, index, width, height, radius, allowed) {
+    const x = index % width, y = Math.floor(index / width);
+    for (let yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++) {
+        const reach = Math.floor(Math.sqrt(radius ** 2 - (yy - y) ** 2));
+        for (let xx = Math.max(0, x - reach); xx <= Math.min(width - 1, x + reach); xx++) {
+            const pixel = yy * width + xx;
+            if (allowed(pixel)) ink[pixel] = 0;
+        }
+    }
+}
+
+export function applyEngraveOutlines(ink, gray, width, height, outlines, amount, {
+    excluded, sourcePixels, erased = state.engraveErased, reinforce = false
+}) {
     if (!outlines.length) return;
     const existing = ink.slice();
-    const radius = Math.max(1, Math.round(Math.min(width, height) * 0.003));
-    const gapSize = Math.max(8, Math.round(Math.min(width, height) * 0.06));
+    const scale = Math.min(width, height);
+    const radius = Math.max(1, Math.round(scale * 0.003));
+    const growth = reinforce ? Math.round(Math.max(1, scale * 0.0035) * amount) : 0;
+    const gapSize = Math.max(8, Math.round(scale * 0.06));
     const allowed = (pixel) => pixel >= 0 && !erased?.[pixel] && !(excluded?.[pixel] >= 128) &&
         (!sourcePixels || sourcePixels[pixel * 4 + 3] >= 96);
     for (const { pixels, closed } of outlines) {
-        const flags = pixels.map((pixel) => !allowed(pixel) ? -1 :
-            Number(nearestInk(existing, pixel, width, height, radius) >= 0));
+        const anchors = pixels.map((pixel) => allowed(pixel) ? nearestInk(existing, pixel, width, height, radius) : null);
+        const flags = anchors.map((anchor) => anchor === null ? -1 : Number(anchor >= 0));
         const start = closed ? Math.max(0, flags.findIndex((flag) => flag !== 0)) : 0;
         let leftInk = closed && flags[start] === 1;
         let gap = [];
@@ -194,6 +209,14 @@ export function applyEngraveOutlines(ink, gray, width, height, outlines, amount,
             gap = [];
             leftInk = flag === 1;
         }
+        if (!growth) continue;
+        const reinforced = new Set();
+        for (let i = 0; i < pixels.length; i++) {
+            if (anchors[i] === null) continue;
+            const index = anchors[i] >= 0 ? anchors[i] : pixels[i];
+            if (ink[index] === 0 && allowed(index)) reinforced.add(index);
+        }
+        for (const index of reinforced) reinforceStroke(ink, index, width, height, growth, allowed);
     }
 }
 

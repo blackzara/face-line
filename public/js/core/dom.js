@@ -45,7 +45,6 @@ export const els = {
     reset:            document.getElementById('resetBtn'),
     saveResult:       document.getElementById('saveResult'),
     printResult:      document.getElementById('printResult'),
-    printSettingsDialog: document.getElementById('printSettingsDialog'),
     pngSaveDialog:    document.getElementById('pngSaveDialog'),
     formatSaveDialog: document.getElementById('formatSaveDialog')
 };

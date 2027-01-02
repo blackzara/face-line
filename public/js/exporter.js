@@ -1,10 +1,12 @@
 import { state, isColoringPreview } from './core/state.js';
 import { els } from './core/dom.js';
-import { createStampExportCanvas, hasStandaloneStamp } from './engines/stamp-engine.js';
+import { createStampExportCanvas, getStampPreset, hasStandaloneStamp } from './engines/stamp-engine.js';
 import { getForegroundMaskWithFallback, prepareIllustrationBackground } from './engines/illustration-background.js';
 import { processImage, syncPendingSketchIfNeeded, syncPendingEngravePreview } from './engines/sketch-engine.js';
-import { DEFAULT_PAPER_IMAGE_SCALE, encodePaperPng, fitImageOnPage, getPaperSize, makePaperCanvas } from './engines/paper-export.js';
-import { SIZE_UNITS, STAMP_PRINT_DPI } from './ui/viewport-ui.js';
+import { SIZE_UNITS } from './ui/viewport-ui.js';
+import { STAMP_PRINT_DPI } from './config/stamp-config.js';
+import { getPreviewPaper } from './ui/preview-settings.js';
+import { createPrintPreview } from './ui/print-preview.js';
 
 function triggerDownload(url, filename) {
     const a = document.createElement('a');
@@ -62,19 +64,11 @@ function downloadBlob(blob, filename) {
     URL.revokeObjectURL(url);
 }
 
-function exportSvg(svg, source, paper, filename) {
-    const namespace = 'http://www.w3.org/2000/svg';
-    const phys = paper ? { width: paper.width + 'mm', height: paper.height + 'mm' } :
-        getSvgPhysicalAttrs(state.lastDimPx.w || source.width, state.lastDimPx.h || source.height);
-    if (paper) {
-        const page = document.createElementNS(namespace, 'svg');
-        page.setAttribute('viewBox', '0 0 ' + paper.width + ' ' + paper.height);
-        const placement = fitImageOnPage(source, paper.width, paper.height, paper.scalePercent);
-        for (const [key, value] of Object.entries(placement)) svg.setAttribute(key, value.toFixed(4));
-        page.append(svg);
-        svg = page;
-    }
-    svg.setAttribute('xmlns', namespace);
+function exportSvg(svg, source, filename) {
+    const preset = state.currentTab === 'stamp' ? getStampPreset() : null;
+    const phys = preset ? { width: `${preset.width}mm`, height: `${preset.height}mm` }
+        : getSvgPhysicalAttrs(state.lastDimPx.w || source.width, state.lastDimPx.h || source.height);
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     svg.setAttribute('width', phys.width);
     svg.setAttribute('height', phys.height);
     const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' });
@@ -123,32 +117,8 @@ export function syncExportButtons() {
 }
 
 export function initExportEvents() {
-    const paperSelect = document.getElementById('exportPaper');
-    const orientation = document.getElementById('exportOrientation');
-    const imageScale = document.getElementById('exportImageScale');
-    const printForm = els.printSettingsDialog.querySelector('form');
     const printStyle = document.createElement('style');
     let printSheet;
-    let paperSettings = { size: paperSelect.value, orientation: orientation.value, scalePercent: readImageScale() };
-
-    function syncPaperOptions() {
-        orientation.disabled = imageScale.disabled = paperSelect.value === 'original';
-    }
-    paperSelect.addEventListener('change', syncPaperOptions);
-    function readImageScale() {
-        const value = imageScale.valueAsNumber;
-        return Number.isFinite(value) ? Math.max(1, Math.min(100, Math.round(value))) : DEFAULT_PAPER_IMAGE_SCALE;
-    }
-    imageScale.addEventListener('input', () => {
-        if (imageScale.valueAsNumber > Number(imageScale.max)) imageScale.value = imageScale.max;
-    });
-    imageScale.addEventListener('change', () => { imageScale.value = String(readImageScale()); });
-
-    function selectedPaper(source, printFallback = false) {
-        const paper = getPaperSize(paperSettings.size, paperSettings.orientation, source) ??
-            (printFallback ? getPaperSize('a4', 'auto', source) : null);
-        return paper && { ...paper, scalePercent: paperSettings.scalePercent };
-    }
 
     async function exportPng(whiteBackground) {
         const tab = state.currentTab;
@@ -169,17 +139,6 @@ export function initExportEvents() {
             source = createTransparentPhoto(source);
         }
         const filename = filenames[whiteBackground ? 0 : 1];
-        const paper = selectedPaper(source);
-        if (paper) {
-            try {
-                const page = makePaperCanvas(source, paper, STAMP_PRINT_DPI, whiteBackground);
-                downloadBlob(await encodePaperPng(page, STAMP_PRINT_DPI), filename);
-            } catch (error) {
-                console.error('용지 크기의 PNG 저장 실패', error);
-                alert('용지 크기에 맞춘 PNG를 저장하지 못했습니다.');
-            }
-            return;
-        }
         if (!whiteBackground) {
             triggerDownload(source.toDataURL('image/png'), filename);
             return;
@@ -212,11 +171,11 @@ export function initExportEvents() {
         if (state.currentTab === 'stamp') {
             const { data } = canvas.getContext('2d').getImageData(0, 0, w, h);
             const svg = buildRleSvg(w, h, state.stampColor, (x, y) => data[(y * w + x) * 4 + 3] > 128);
-            exportSvg(svg, canvas, selectedPaper(canvas), 'stamp_engraving.svg');
+            exportSvg(svg, canvas, 'stamp_engraving.svg');
             return;
         }
         const svg = buildRleSvg(w, h, state.engraveColor, (x, y) => state.engraveInk[y * w + x] === 0);
-        exportSvg(svg, canvas, selectedPaper(canvas), 'pencil_sketch_engraving.svg');
+        exportSvg(svg, canvas, 'pencil_sketch_engraving.svg');
     }
 
     els.saveResult.addEventListener('click', () => {
@@ -242,21 +201,8 @@ export function initExportEvents() {
         else saveSvg();
     });
     els.printResult.addEventListener('click', () => {
-        paperSelect.value = paperSettings.size;
-        orientation.value = paperSettings.orientation;
-        imageScale.value = String(paperSettings.scalePercent);
-        syncPaperOptions();
-        els.printSettingsDialog.showModal();
-    });
-    printForm.querySelector('button[value="cancel"]').addEventListener('click', () => els.printSettingsDialog.close());
-    printForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (!state.sourceCanvasSafe && !canSaveStampAlone()) {
-            return alert('먼저 사진을 선택하거나 도장 테두리·문구를 추가해 주세요.');
-        }
-        paperSettings = { size: paperSelect.value, orientation: orientation.value, scalePercent: readImageScale() };
-        els.printSettingsDialog.close();
-        window.print();
+        clearPrintSheet();
+        if (preparePrintSheet()) window.print();
     });
 
     function clearPrintSheet() {
@@ -266,12 +212,11 @@ export function initExportEvents() {
         document.body.classList.remove('printing-face-line');
     }
 
-    window.addEventListener('beforeprint', () => {
-        clearPrintSheet();
-        const source = getExportCanvas();
-        if (!source) return;
-        const paper = selectedPaper(source, true);
-        printSheet = makePaperCanvas(source, paper, STAMP_PRINT_DPI, true);
+    function preparePrintSheet() {
+        if (!state.sourceCanvasSafe && !canSaveStampAlone()) return false;
+        const paper = getPreviewPaper();
+        printSheet = createPrintPreview(paper, STAMP_PRINT_DPI);
+        if (!printSheet) return false;
         printSheet.id = 'printSheet';
         printSheet.style.width = paper.width + 'mm';
         printSheet.style.height = paper.height + 'mm';
@@ -279,6 +224,11 @@ export function initExportEvents() {
         document.head.append(printStyle);
         document.body.append(printSheet);
         document.body.classList.add('printing-face-line');
+        return true;
+    }
+
+    window.addEventListener('beforeprint', () => {
+        if (!printSheet) preparePrintSheet();
     });
     window.addEventListener('afterprint', clearPrintSheet);
 }

@@ -2,7 +2,7 @@ import { state } from '../core/state.js';
 import { getVisibleIrisMask } from './engrave-eyes.js';
 import { removeIsolatedInk } from './engrave-controls.js';
 import { boxBlurGray, getCachedPartMask, getCachedPolyGroupMask } from './mask-engine.js';
-import { optimizeColoringOutline } from './optimization.js';
+import { isAiOptimized, optimizeColoringOutline } from './optimization.js';
 
 const nostrilRegions = [
     [49, 64, 98, 97, 2, 4, 220],
@@ -34,6 +34,7 @@ function traceFeature({ outline, shade, gray, width, height, excluded }, mask, r
 }
 
 export function buildColoringBase(gray, width, height, { angle, excluded }) {
+    const optimized = isAiOptimized('coloring');
     const scale = Math.min(width, height);
     const detail = boxBlurGray(gray, width, height, Math.max(1, Math.round(scale * 0.003)));
     const localTone = boxBlurGray(gray, width, height, Math.max(2, Math.round(scale * 0.009)));
@@ -52,7 +53,13 @@ export function buildColoringBase(gray, width, height, { angle, excluded }) {
         const fineShade = Math.max(0, detail[i] - gray[i]);
         const skinAndClothes = Math.min(76, broadShade * (0.23 + 0.24 * skin) + fineShade * 0.24);
         const strandShade = Math.max(0, 249 - Math.max(gray[i], localTone[i])) * 0.075 + fineShade * 0.19;
-        const pencilShade = skinAndClothes + (strandShade - skinAndClothes) * texture;
+        let pencilShade = skinAndClothes + (strandShade - skinAndClothes) * texture;
+        if (optimized && !excluded?.[i]) {
+            // Reduce flat shading and weak strands while retaining the tone on stronger sketch edges.
+            const edge = Math.max(0, Math.min(1, (localTone[i] - gray[i] - 8) / 72));
+            const retained = (0.58 + 0.14 * skin) * (1 - 0.38 * texture);
+            pencilShade *= retained + (1 - retained) * edge;
+        }
         const protectedShade = Math.max(0, 250 - gray[i]) * 0.78;
         shade[i] = pencilShade + (Math.max(pencilShade, protectedShade) - pencilShade) * (excluded?.[i] ?? 0) / 255;
         const contrast = localTone[i] - tone;
@@ -88,8 +95,8 @@ export function buildColoringBase(gray, width, height, { angle, excluded }) {
         const nose = getCachedPolyGroupMask('coloring_nostrils', nostrilRegions, width, height, 1);
         const nostrils = Uint8Array.from(nose, (weight, i) => weight >= 128 && gray[i] <= 135 ? 255 : 0);
         const feature = { outline, shade, gray, width, height, excluded };
-        traceFeature(feature, iris, 76, 42);
-        traceFeature(feature, nostrils, 55);
+        traceFeature(feature, iris, 76, optimized ? 32 : 42);
+        traceFeature(feature, nostrils, 55, optimized ? 39 : 55);
     }
     return { outline, shade };
 }

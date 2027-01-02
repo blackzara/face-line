@@ -21,6 +21,8 @@ export const state = {
     svgThresh: ENGRAVE_SLIDER.defaultValue,
     engraveColor: '#000000',
     stampColor: '#000000',
+    stampPreset: 'custom',
+    stampFill: false,
     stampLayers: [],
     stampTextPlacementIndex: 0,
     stampInvert: false,

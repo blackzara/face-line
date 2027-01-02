@@ -6,9 +6,9 @@ import { createControlCard } from './ui/slider-factory.js';
 import { initAI, runAiDetection } from './engines/ai-engine.js';
 import { clearAiOptimizations, isAiOptimized, recordManualSetting, setAiOptimization } from './engines/optimization.js';
 import { scheduleProcessImage, hasPendingSketch, deferScheduledImageProcessing, pauseSketchPreparation, prepareSketchWhileIdle, syncPendingSketchIfNeeded, processImage, renderEngravePreview, scheduleEngravePreview, syncPendingEngravePreview } from './engines/sketch-engine.js';
-import { ensureImageStampLayer, hasStandaloneStamp, renderStampPreview } from './engines/stamp-engine.js';
+import { ensureImageStampLayer, getStampPreset, hasStandaloneStamp, renderStampPreview } from './engines/stamp-engine.js';
 import { clearAllOverlays, endErase, syncEraserSizeByTab, syncInkEraseHistoryButtons, updateEraserSize, undoErase, redoInkErase, resetInkErase } from './engines/eraser-engine.js';
-import { canZoomViewport, initViewportEvents, resetCanvasZoom, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
+import { canZoomViewport, initViewportEvents, resetCanvasZoom, switchViewportZoom, syncImageZoomTransform, updateZoomBadge, updateDimensionDisplay } from './ui/viewport-ui.js';
 import { renderStampLayerRows, initStampUIEvents } from './ui/stamp-ui.js';
 import { initExportEvents, syncExportButtons } from './exporter.js';
 import { getVisibleAccessoryMask, hasFaceAccessoryCandidate } from './engines/face-accessory.js';
@@ -21,17 +21,21 @@ import { initColoringPalette } from './ui/coloring-palette.js';
 import { initTemporaryColors } from './ui/temporary-colors.js';
 import { convertHeicToJpeg, isHeicFile } from './engines/heic-converter.js';
 import { choosePhotoArea } from './ui/photo-crop.js';
+import { initPreviewWatermark } from './ui/preview-watermark.js';
 const faceAccessoryLabel = document.getElementById('faceAccessoryLabel');
 const regionEditorPanel = document.getElementById('regionEditor');
 const coloringRefreshBtn = document.getElementById('coloringRefreshBtn');
-const sketchEngraveTab = document.getElementById('sketchEngraveTab');
-const sketchEngraveNavigation = {
-    photo:    { mode: '',        target: 'sketch' },
-    sketch:   { mode: 'sketch',  target: 'engrave' },
-    coloring: { mode: 'sketch',  target: 'sketch' },
-    engrave:  { mode: 'engrave', target: 'sketch' },
-    stamp:    { mode: 'engrave', target: 'engrave' }
-};
+const stampFillBtn = document.getElementById('stampFillBtn');
+const photoTab = document.querySelector('.slide-tab[data-tab="photo"]');
+const pairedTabs = [...document.querySelectorAll('.slide-tab-modes')].map((button) => {
+    const modes = [...button.querySelectorAll('[data-mode]')];
+    return {
+        button,
+        modes,
+        label: modes.map((mode) => mode.textContent).join(' | '),
+        lastTab: modes[0].dataset.mode
+    };
+});
 const previewStatus = document.getElementById('previewStatus');
 const photoControlGroups = document.querySelectorAll('[data-photo-controls]');
 const adjustmentTools = document.querySelector('.adjustment-tools');
@@ -51,6 +55,9 @@ function syncImageControlAvailability() {
     const hasPhoto = Boolean(state.sourceCanvasSafe);
     const isStamp = state.currentTab === 'stamp';
     const hasContent = hasPhoto || (isStamp && hasStandaloneStamp());
+    stampFillBtn.disabled = !isStamp || !hasContent;
+    if (isStamp && !hasContent) setStampFill(false);
+    els.eraserToggleBtn.disabled = isStamp && state.stampFill;
     els.appContainer.dataset.hasPhoto = String(hasPhoto);
     for (const group of photoControlGroups) group.disabled = !hasPhoto;
     adjustmentTools.inert = !hasPhoto;
@@ -59,6 +66,7 @@ function syncImageControlAvailability() {
     syncInkEraseHistoryButtons();
     els.aiOptimize.disabled = els.reset.disabled = coloringRefreshBtn.disabled = !hasPhoto;
     els.unitToggleBtn.disabled = els.dimWInput.disabled = els.dimHInput.disabled = !hasContent;
+    els.dimWInput.readOnly = els.dimHInput.readOnly = isStamp && Boolean(getStampPreset());
     const canZoom = canZoomViewport();
     els.zoomPctText.disabled = !canZoom;
     if (!canZoom && state.zoomScale !== 1) resetCanvasZoom();
@@ -280,6 +288,7 @@ function goToSlide(idx) {
         pendingTabFrame = null;
     }
     const previousTab = state.currentTab;
+    switchViewportZoom(tabCfg.id);
     state.currentSlide = clampedIdx;
     state.currentTab = tabCfg.id;
     const isEngrave = tabCfg.id === 'engrave';
@@ -294,23 +303,31 @@ function goToSlide(idx) {
     else els.stampLayerList.removeAttribute('tabindex');
     syncAiButton();
     els.appContainer.dataset.showParts = String(tabCfg.showAdjustList);
-    const hideEraser = !tabCfg.showEraser || ((tabCfg.id === 'stamp' || tabCfg.id === 'coloring') && !state.sourceCanvasSafe);
+    const hideEraser = !tabCfg.showEraser || (tabCfg.id === 'coloring' && !state.sourceCanvasSafe);
     els.appContainer.dataset.showEraser = String(!hideEraser);
     if (tabCfg.id === 'coloring') {
         const enableEraser = !hideEraser && state.coloringTool === 'eraser';
         if (state.eraserMode !== enableEraser) setEraserMode(enableEraser);
     } else if (state.eraserMode && (hideEraser || previousTab === 'coloring')) setEraserMode(false);
 
-    els.sliderTrack.style.transform = `translateX(-${clampedIdx * 100}%)`;
-
-    const { mode, target } = sketchEngraveNavigation[tabCfg.id];
-    sketchEngraveTab.dataset.mode = mode;
-    sketchEngraveTab.dataset.idx = TAB_CONFIG[target].idx;
-    document.querySelectorAll('.slide-tab').forEach((tab) => {
-        tab.classList.toggle('active', tab === sketchEngraveTab ? Boolean(mode) : tab.dataset.tab === tabCfg.id);
+    Array.from(els.sliderTrack.children).forEach((slide, index) => {
+        slide.toggleAttribute('data-active-slide', index === clampedIdx);
     });
-    const selectedMode = mode ? `${TAB_CONFIG[mode].label} 선택됨. ` : '';
-    sketchEngraveTab.setAttribute('aria-label', `스케치 | 각인. ${selectedMode}${TAB_CONFIG[target].label} 열기`);
+    syncImageZoomTransform();
+    if (previousTab !== tabCfg.id) clearAllOverlays();
+
+    photoTab.classList.toggle('active', tabCfg.id === 'photo');
+    for (const group of pairedTabs) {
+        const { button, modes, label } = group;
+        const selected = modes.find((mode) => mode.dataset.mode === tabCfg.id);
+        if (selected) group.lastTab = tabCfg.id;
+        const target = selected ? modes.find((mode) => mode !== selected).dataset.mode : group.lastTab;
+        button.dataset.idx = TAB_CONFIG[target].idx;
+        button.classList.toggle('active', Boolean(selected));
+        for (const mode of modes) mode.classList.toggle('active-mode', mode === selected);
+        const current = selected ? `${tabCfg.label} 선택됨. ` : '';
+        button.setAttribute('aria-label', `${label}. ${current}${TAB_CONFIG[target].label} 열기`);
+    }
     document.querySelectorAll('.dot').forEach((d) => d.classList.toggle('active', Number(d.dataset.idx) === clampedIdx));
 
     const partPage = (previousTab === 'engrave') !== isEngrave ? updatePartPages(isEngrave) : null;
@@ -425,7 +442,7 @@ async function loadSelectedFile(file) {
         state.currentPart = 'all';
         state.sketchEraseHistory = Array.of();
         clearAllOverlays();
-        resetCanvasZoom();
+        resetCanvasZoom({ allViews: true });
         refreshPartDots(0);
 
         goToSlide(0); // 사진 탭으로 이동
@@ -498,7 +515,6 @@ els.bgRemoveChk.addEventListener('change', refreshBackgroundRemoval);
 document.querySelectorAll('.slide-tab, .dot').forEach((btn) => {
     btn.addEventListener('click', () => {
         if (state.eraserMode && !isColoringPreview()) return;
-        resetCanvasZoom();
         goToSlide(Number(btn.dataset.idx));
     });
 });
@@ -545,6 +561,20 @@ function setEraserMode(enabled) {
     }
     updateZoomBadge();
 }
+
+function setStampFill(enabled) {
+    state.stampFill = enabled;
+    stampFillBtn.classList.toggle('active', enabled);
+    stampFillBtn.setAttribute('aria-pressed', String(enabled));
+    els.appContainer.toggleAttribute('data-stamp-fill', enabled);
+}
+
+stampFillBtn.addEventListener('click', () => {
+    if (state.eraserMode) setEraserMode(false);
+    setStampFill(!state.stampFill);
+    els.eraserToggleBtn.disabled = state.stampFill;
+    renderStampPreview(updateDimensionDisplay);
+});
 
 els.eraserToggleBtn.addEventListener('click', () => {
     if (els.appContainer.dataset.showEraser === 'true') setEraserMode(!state.eraserMode);
@@ -705,6 +735,7 @@ regionEditor.sync();
 
 // 하위 UI 모듈 이벤트 연결 및 초기 실행
 initViewportEvents({ onRenderStampRows: renderStampLayerRows });
+initPreviewWatermark(updateDimensionDisplay);
 initStampUIEvents();
 els.stampLayerList.addEventListener('faceline:stamp-layers-changed', syncImageControlAvailability);
 initExportEvents();

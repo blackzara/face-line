@@ -34,11 +34,12 @@
             <div class="slide-header">
                 <div class="slide-tabs">
                     <button type="button" class="slide-tab active" data-tab="photo" data-idx="0">사진</button>
-                    <button type="button" class="slide-tab slide-tab-modes" id="sketchEngraveTab" data-tab="sketch" data-idx="1" aria-label="스케치 | 각인. 스케치 열기">
-                        <span data-mode="sketch">스케치</span><span aria-hidden="true">|</span><span data-mode="engrave">각인</span>
+                    <button type="button" class="slide-tab slide-tab-modes" data-idx="1" aria-label="스케치 | 색칠. 스케치 열기">
+                        <span data-mode="sketch">스케치</span><span aria-hidden="true">|</span><span data-mode="coloring">색칠</span>
                     </button>
-                    <button type="button" class="slide-tab" data-tab="coloring" data-idx="2">색칠</button>
-                    <button type="button" class="slide-tab" data-tab="stamp" data-idx="4">도장</button>
+                    <button type="button" class="slide-tab slide-tab-modes" data-idx="3" aria-label="각인 | 도장. 각인 열기">
+                        <span data-mode="engrave">각인</span><span aria-hidden="true">|</span><span data-mode="stamp">도장</span>
+                    </button>
                 </div>
                 <label class="file-upload-btn disabled" id="fileUploadLabel">
                     <span id="fileUploadText">AI 로딩중...</span>
@@ -46,34 +47,56 @@
                 </label>
             </div>
 
-            <div class="slider-viewport" id="sliderViewport">
-                <div class="preview-mode-buttons" role="group" aria-label="캔버스 도구">
-                    <button type="button" data-preview-mode="pixel" aria-pressed="true" hidden>픽셀</button>
-                    <button type="button" data-preview-mode="vector" aria-pressed="false" disabled hidden>벡터</button>
-                </div>
-                <div id="previewStatus" class="preview-status" role="status" hidden>이미지 그리는 중…</div>
-                <div class="slider-track" id="sliderTrack">
-                    <div class="slide-item">
-                        <div class="canvas-wrap engrave-bg vector-canvas-wrap">
-                            <canvas id="origCanvas"></canvas>
-                            <canvas id="regionEditorPhoto" class="region-editor-layer" width="1" height="1" aria-hidden="true" hidden></canvas>
-                            <canvas id="regionEditorOverlay" class="region-editor-layer" width="1" height="1" aria-label="브러시로 영역 편집" hidden></canvas>
+            <div class="photo-preview-area">
+                <div class="slider-viewport" id="sliderViewport">
+                    <div class="preview-mode-buttons" role="group" aria-label="캔버스 도구">
+                        <button type="button" data-preview-mode="pixel" aria-pressed="true" hidden>픽셀</button>
+                        <button type="button" data-preview-mode="vector" aria-pressed="false" disabled hidden>벡터</button>
+                    </div>
+                    <div id="previewStatus" class="preview-status" role="status" hidden>이미지 그리는 중…</div>
+                    <div class="slider-track" id="sliderTrack">
+                        <div class="slide-item" data-active-slide>
+                            <div class="canvas-wrap engrave-bg vector-canvas-wrap">
+                                <canvas id="origCanvas"></canvas>
+                                <canvas id="regionEditorPhoto" class="region-editor-layer" width="1" height="1" aria-hidden="true" hidden></canvas>
+                                <canvas id="regionEditorOverlay" class="region-editor-layer" width="1" height="1" aria-label="브러시로 영역 편집" hidden></canvas>
+                            </div>
+                        </div>
+                        <div class="slide-item">
+                            <div class="canvas-wrap engrave-bg vector-canvas-wrap">
+                                <canvas id="sketchCanvas"></canvas>
+                            </div>
+                        </div>
+                        <div class="slide-item">
+                            <div class="canvas-wrap engrave-bg vector-canvas-wrap">
+                                <canvas id="coloringCanvas" aria-label="색칠 도안"></canvas>
+                            </div>
+                            <div class="worksheet-overlay" hidden>
+                                <img class="worksheet-watermark" alt="페이스라인 색칠놀이 도안">
+                                <div class="worksheet-reference" tabindex="0" role="group"
+                                     aria-label="원본 컬러 사진. 방향키로 이동, Shift와 방향키로 크기 조절" hidden>
+                                    <canvas class="worksheet-original" aria-hidden="true"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="slide-item">
+                            <div class="canvas-wrap engrave-bg vector-canvas-wrap">
+                                <canvas id="engraveCanvas"></canvas>
+                            </div>
+                            <div class="worksheet-overlay" hidden>
+                                <img class="worksheet-watermark" alt="페이스라인 색칠놀이 도안">
+                                <div class="worksheet-reference" tabindex="0" role="group"
+                                     aria-label="원본 컬러 사진. 방향키로 이동, Shift와 방향키로 크기 조절" hidden>
+                                    <canvas class="worksheet-original" aria-hidden="true"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="slide-item">
+                            <div class="canvas-wrap engrave-bg"><canvas id="stampCanvas"></canvas></div>
                         </div>
                     </div>
-                    <div class="slide-item">
-                        <div class="canvas-wrap engrave-bg vector-canvas-wrap">
-                            <canvas id="sketchCanvas"></canvas>
-                        </div>
-                    </div>
-                    <div class="slide-item">
-                        <div class="canvas-wrap engrave-bg vector-canvas-wrap"><canvas id="coloringCanvas" aria-label="색칠 도안"></canvas></div>
-                    </div>
-                    <div class="slide-item">
-                        <div class="canvas-wrap engrave-bg vector-canvas-wrap"><canvas id="engraveCanvas"></canvas></div>
-                    </div>
-                    <div class="slide-item">
-                        <div class="canvas-wrap engrave-bg"><canvas id="stampCanvas"></canvas></div>
-                    </div>
+                    <img class="preview-watermark" id="previewWatermark" src="images/Made-with-FaceLine-Thicker.png"
+                         width="815" height="139" alt="Made with FaceLine" hidden>
                 </div>
             </div>
 
@@ -82,16 +105,16 @@
                     <div class="slide-dots">
                         <button type="button" class="dot active" data-tab="photo" data-idx="0" aria-label="사진"></button>
                         <button type="button" class="dot" data-tab="sketch" data-idx="1" aria-label="스케치"></button>
-                        <button type="button" class="dot" data-tab="engrave" data-idx="3" aria-label="각인"></button>
                         <button type="button" class="dot" data-tab="coloring" data-idx="2" aria-label="색칠"></button>
+                        <button type="button" class="dot" data-tab="engrave" data-idx="3" aria-label="각인"></button>
                         <button type="button" class="dot" data-tab="stamp" data-idx="4" aria-label="도장"></button>
                     </div>
                     <div class="image-dimensions-values">
                         <button type="button" class="btn unit-toggle-btn" id="unitToggleBtn" title="단위 전환 (px → mm → cm)">px</button>
                         <div class="dim-box" id="dimBox">
-                            <input type="text" class="dim-input" id="dimWInput" maxlength="4" value="0" aria-label="가로 크기" />
+                            <input type="text" class="dim-input" id="dimWInput" maxlength="6" value="0" aria-label="가로 크기" />
                             <span>×</span>
-                            <input type="text" class="dim-input" id="dimHInput" maxlength="4" value="0" aria-label="세로 크기" />
+                            <input type="text" class="dim-input" id="dimHInput" maxlength="6" value="0" aria-label="세로 크기" />
                         </div>
                         <input type="text" class="zoom-badge" id="zoomPctText" maxlength="6" value="100%" aria-label="배율 입력" />
                     </div>
@@ -109,6 +132,7 @@
             </div>
             <button type="button" class="btn" id="aiOptimizeBtn" aria-pressed="false">AI 최적화</button>
             <button type="button" class="btn" id="resetBtn">기본값</button>
+            <button type="button" class="btn" id="settingsBtn" aria-haspopup="dialog" aria-controls="previewSettingsDialog">설정</button>
         </div>
 
         <section class="panel region-editor" id="regionEditor" aria-labelledby="regionEditorTitle" hidden>
@@ -146,7 +170,7 @@
             <button type="button" class="btn" id="coloringRefreshBtn" hidden>새 윤곽 적용</button>
 
             <fieldset id="coloringPalette" class="coloring-palette" aria-label="색칠 색상" data-photo-controls disabled>
-                <div class="coloring-history" role="group" aria-label="색칠 편집 기록">
+                <div class="coloring-history" role="group" aria-label="색칠 편집 도구">
                     <button type="button" class="coloring-history-btn" id="coloringResetBtn" title="색칠 초기화" aria-label="색칠 초기화" disabled>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyResetIcon"/></svg>
                     </button>
@@ -234,6 +258,7 @@
                         <button type="button" class="coloring-history-btn" id="eraserRedoBtn" title="다시 실행" aria-label="다시 실행" disabled>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#historyRedoIcon"/></svg>
                         </button>
+                        <button type="button" class="btn" id="stampFillBtn" aria-pressed="false" disabled>채우기</button>
                     </div>
                     <fieldset id="inkColorPalette" aria-label="잉크 색상" disabled>
                         <div class="svg-color-box">
@@ -275,6 +300,7 @@
                 <fieldset class="adjustment-tools" aria-label="사진 보정 도구" data-photo-controls disabled inert>
                     <!-- ① 보정 목록 선택 영역 (tab-config.js의 showAdjustList로 노출 제어) -->
                     <div class="part-wrap" id="partBarWrap">
+                        <button type="button" class="btn part-mask-toggle" id="partMaskToggle" aria-pressed="false" disabled>보정 위치 표시</button>
                         <div class="nav-row">
                             <button type="button" class="nav-tri-btn" id="partPrevBtn" aria-label="이전 보정 목록">◀</button>
                             <div class="part-bar" id="partBar">
@@ -301,7 +327,6 @@
                                 </div>
                             </div>
                             <button type="button" class="nav-tri-btn" id="partNextBtn" aria-label="다음 보정 목록">▶</button>
-                            <button type="button" class="part-mask-toggle" id="partMaskToggle" aria-pressed="false" disabled>위치</button>
                         </div>
                         <div class="mini-dots" id="partDots"></div>
                     </div>
@@ -351,7 +376,7 @@
             <section class="panel export-panel" aria-label="저장과 인쇄">
                 <div class="download-bar">
                     <button type="button" class="btn" id="saveResult" aria-haspopup="dialog" aria-controls="pngSaveDialog">저장</button>
-                    <button type="button" class="btn" id="printResult" aria-haspopup="dialog" aria-controls="printSettingsDialog">프린트</button>
+                    <button type="button" class="btn" id="printResult">프린트</button>
                 </div>
             </section>
             <div class="export-notice">
@@ -412,34 +437,47 @@
                     <button type="submit" class="btn" value="cancel">취소</button>
                 </form>
             </dialog>
-            <dialog class="export-dialog" id="printSettingsDialog" aria-labelledby="printSettingsTitle">
-                <h2 id="printSettingsTitle">프린트 설정</h2>
+            <dialog class="export-dialog" id="previewSettingsDialog" aria-labelledby="previewSettingsTitle">
+                <h2 id="previewSettingsTitle">설정</h2>
                 <form method="dialog">
                     <div class="paper-options">
-                        <label><span>용지</span>
-                            <select id="exportPaper" autofocus>
-                                <option value="original">원본 크기</option>
-                                <option value="a4">A4</option>
-                                <option value="a3">A3</option>
-                                <option value="a5">A5</option>
-                                <option value="letter">Letter</option>
+                        <label><span>화면 크기</span>
+                            <select name="paper" autofocus>
+                                <option value="a3">A3(297×420) A4 2장</option>
+                                <option value="a4" selected>A4(210×297) 표준</option>
+                                <option value="a5">A5(148×210) A4 1/2</option>
+                                <option value="a6">A6(105×148) A4 1/4</option>
+                                <option value="a7">A7(74×105) A4 1/8</option>
+                                <option value="a8">A8(52×74) A4 1/16</option>
                             </select>
                         </label>
                         <label><span>방향</span>
-                            <select id="exportOrientation" disabled>
-                                <option value="auto">자동</option>
+                            <select name="orientation">
+                                <option value="auto" selected>자동</option>
                                 <option value="portrait">세로</option>
                                 <option value="landscape">가로</option>
                             </select>
                         </label>
-                        <label><span>이미지 크기</span>
-                            <span class="paper-image-scale">
-                                <input id="exportImageScale" type="number" min="1" max="100" step="1" value="90" inputmode="numeric" disabled /> %
-                            </span>
+                        <label class="preview-checkbox">
+                            <input type="checkbox" name="excludeWatermark">
+                            <span>워터마크 제외</span>
+                        </label>
+                        <label class="stamp-preset-option" hidden><span>도장 규격</span>
+                            <select name="stampPreset" disabled>
+                                <option value="custom">사용자 정의</option>
+                            </select>
+                        </label>
+                        <label class="preview-checkbox">
+                            <input type="checkbox" name="showWorksheet">
+                            <span>색칠놀이 워터마크 보이기</span>
+                        </label>
+                        <label class="preview-checkbox">
+                            <input type="checkbox" name="showOriginal">
+                            <span>원본 보이기</span>
                         </label>
                     </div>
                     <button type="button" class="btn" value="cancel">취소</button>
-                    <button type="submit" class="btn">확인</button>
+                    <button type="submit" class="btn" value="apply">확인</button>
                 </form>
             </dialog>
         </div>

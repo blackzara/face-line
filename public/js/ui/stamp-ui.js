@@ -1,7 +1,7 @@
 import { state } from '../core/state.js';
 import { els } from '../core/dom.js';
-import { SHAPE_NAMES, STAMP_FONTS } from '../config/stamp-config.js';
-import { ensureImageStampLayer, renderStampPreview } from '../engines/stamp-engine.js';
+import { SHAPE_NAMES, STAMP_FONTS, STAMP_IMAGE_MIN_SCALE, STAMP_IMAGE_MAX_SCALE } from '../config/stamp-config.js';
+import { ensureImageStampLayer, getStampPreset, getStampPresetRadii, renderStampPreview } from '../engines/stamp-engine.js';
 import { updateZoomBadge, updateDimensionDisplay, applyCanvasZoomTransform } from './viewport-ui.js';
 
 const MAX_STAMP_BORDERS = 10;
@@ -101,15 +101,12 @@ export function renderStampLayerRows() {
     if (!els.stampLayerList) return;
     ensureImageStampLayer();
 
-    if (state.currentSlide !== 4) {
-        els.stampLayerList.textContent = '';
-        return;
-    }
+    const layers = state.currentSlide === 4 ? state.stampLayers : state.stampLayers.slice(0, 1);
     const scroller = els.stampLayerList;
     const scrollTop = scroller.scrollTop;
     els.stampLayerList.textContent = '';
 
-    state.stampLayers.forEach((layer, idx) => {
+    layers.forEach((layer, idx) => {
         const unavailable = layer.type === 'image' && !state.sourceCanvasSafe;
         const isSelected = !unavailable && layer.id === state.activeStampLayerId;
         const row = document.createElement('div');
@@ -162,7 +159,7 @@ export function renderStampLayerRows() {
                 applyCanvasZoomTransform();
             });
 
-            const sizeSlider = createMicroSliderRow('크기', 10, 10000, layer.scalePct || 100, '%', centerBtn.disabled, (v) => {
+            const sizeSlider = createMicroSliderRow('크기', STAMP_IMAGE_MIN_SCALE, STAMP_IMAGE_MAX_SCALE, layer.scalePct, '%', centerBtn.disabled, (v) => {
                 layer.scalePct = v;
                 renderStampPreview(updateDimensionDisplay);
                 updateZoomBadge();
@@ -332,7 +329,9 @@ export function initStampUIEvents() {
         if (shape === 'text') {
             const placementIndex = state.stampTextPlacementIndex;
             const { direction, x, y } = STAMP_TEXT_PLACEMENTS[placementIndex];
-            const distance = Math.min(els.stampCanvas.width, els.stampCanvas.height) / 4;
+            const side = Math.min(els.stampCanvas.width, els.stampCanvas.height);
+            const preset = getStampPreset();
+            const { rx, ry } = preset ? getStampPresetRadii(side, preset) : { rx: side / 2, ry: side / 2 };
             state.stampLayers.push({
                 id: newId,
                 type: 'text',
@@ -341,8 +340,8 @@ export function initStampUIEvents() {
                 textDir: direction,
                 textCurve: 'curved',
                 fontPt: 24,
-                offX: x * distance,
-                offY: y * distance,
+                offX: x * rx / 2,
+                offY: y * ry / 2,
                 locked: false
             });
             state.stampTextPlacementIndex = Math.min(placementIndex + 1, STAMP_TEXT_PLACEMENTS.length - 1);

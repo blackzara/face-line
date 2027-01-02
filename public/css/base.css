@@ -8,7 +8,7 @@
     --button-hover-bg: #f1f5f9;
     --button-pressed-bg: #dbeafe;
     --control-disabled-bg: #f1f5f9;
-    --panel-gap: 10px;
+    --panel-gap: 6px;
 }
 
 * {
@@ -29,7 +29,11 @@ body {
 }
 
 .container {
-    --action-panel-height: 42px;
+    --part-button-height: 31px;
+    --editor-panel-padding-block: 12px;
+    display: flex;
+    flex-direction: column;
+    row-gap: var(--panel-gap);
     max-width: 1080px;
     width: 100%;
 }
@@ -43,6 +47,10 @@ body {
     margin-bottom: var(--panel-gap);
 }
 
+.container > .panel {
+    margin-bottom: 0;
+}
+
 .export-panel {
     padding-block: 8px;
     margin-bottom: 0;
@@ -53,7 +61,7 @@ body {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     column-gap: 12px;
-    margin-top: 5px;
+    margin-top: var(--panel-gap);
     padding-inline: 14px;
     color: var(--muted);
 }
@@ -212,43 +220,26 @@ body {
     #appContainer {
         --fit-export-panel: 1;
         min-height: calc(100dvh - 2 * var(--page-padding));
-        display: flex;
-        flex-direction: column;
     }
 
     #appContainer[data-tab="stamp"]:not([data-slide-controls]) {
         --fit-stamp-panel: 1;
     }
 
-    #appContainer[data-tab="stamp"]:not([data-slide-controls]) .editor-controls {
-        gap: 4px;
-        margin-bottom: 6px;
-    }
-
-    #appContainer[data-tab="stamp"]:not([data-slide-controls]) .ink-toolbar {
-        padding-block: 3px;
-    }
-
-    #appContainer[data-tab="stamp"]:not([data-slide-controls]) #eraserSection {
-        padding-block: 2px;
-    }
-
-    #appContainer[data-tab="stamp"]:not([data-slide-controls]) #svgSection {
-        min-height: var(--stamp-desktop-panel-min-height, 150px);
+    .container[data-tab="stamp"]:not([data-slide-controls]) #svgSection {
+        min-height: var(--stamp-desktop-panel-min-height, 0px);
         padding-block: 4px;
-    }
-
-    .export-area {
-        margin-top: auto;
-    }
-
-    #appContainer[data-tab="stamp"]:not([data-slide-controls]) .export-area {
-        margin-top: 0;
     }
 
     .export-panel .download-bar {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media screen and (display-mode: browser) and (pointer: coarse) {
+    #appContainer {
+        --fit-settings-panel: 1;
     }
 }
 
@@ -267,6 +258,38 @@ body {
     gap: 8px;
 }
 
+#previewSettingsDialog .paper-options label {
+    grid-template-columns: 7.5em minmax(0, 1fr);
+}
+
+#previewSettingsDialog .paper-options .stamp-preset-option {
+    grid-template-columns: max-content minmax(0, 1fr);
+}
+
+#previewSettingsDialog .paper-options .preview-checkbox {
+    grid-template-columns: 15px minmax(0, 1fr);
+}
+
+#previewSettingsDialog .paper-options label[hidden] {
+    display: none;
+}
+
+#previewSettingsDialog .paper-options label > span {
+    white-space: nowrap;
+}
+
+#previewSettingsDialog .paper-options select {
+    min-width: 0;
+}
+
+#previewSettingsDialog form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#previewSettingsDialog .paper-options {
+    grid-column: 1 / -1;
+}
+
 .paper-options :is(select, input) {
     padding: 4px 6px;
     border: 1px solid var(--border);
@@ -276,14 +299,11 @@ body {
     font: inherit;
 }
 
-.paper-options input {
-    width: 4rem;
-}
-
-.paper-image-scale {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+.paper-options input[type="checkbox"] {
+    justify-self: start;
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
 }
 
 .paper-options :is(select, input):disabled {
@@ -428,6 +448,7 @@ body {
 
 .btn,
 .part-chip,
+.photo-action-buttons > .bg-remove-chip,
 .control-chip-card,
 .stamp-select,
 .btn-add-stamp,
@@ -452,6 +473,8 @@ body {
 
 .btn.active,
 .part-chip.active,
+.photo-action-buttons > .bg-remove-chip:is(.active, :has(.region-trigger[aria-expanded="true"])),
+.part-mask-toggle[aria-pressed="true"],
 .control-chip-card.active,
 .stamp-chip.active {
     background: #eff6ff;
@@ -459,7 +482,8 @@ body {
     border-color: var(--accent);
 }
 
-.btn.active {
+.btn.active,
+.part-mask-toggle[aria-pressed="true"] {
     box-shadow: 0 0 0 1px #2563eb;
 }
 
@@ -470,6 +494,7 @@ body {
 
 .container[data-has-photo="false"] :is(
     button:disabled:not(.region-trigger, .control-label),
+    .bg-remove-chip:has(.region-trigger:disabled),
     .adjustment-tools:disabled :is(.part-chip, .control-chip-card),
     .coloring-tool-picker[inert] > summary,
     .stamp-layer-row[aria-disabled="true"],

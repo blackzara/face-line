@@ -105,18 +105,20 @@ export function optimizeColoringOutline(outline, width, height, excluded) {
     for (let y = 1; y < height - 1; y++) {
         for (let x = 1; x < width - 1; x++) {
             const start = y * width + x;
-            if (ink[start] || excluded?.[start]) continue;
+            if (ink[start]) continue;
             for (const [dx, dy] of lineDirections) {
-                if (!isInk(x - dx, y - dy)) continue;
-                for (let gap = 1; gap <= maxGap; gap++) {
-                    const xx = x + dx * gap, yy = y + dy * gap;
+                if (!isInk(x - dx, y - dy) || isInk(x + dx, y + dy)) continue;
+                for (let step = 1; step <= maxGap + 1; step++) {
+                    const xx = x + dx * step, yy = y + dy * step;
                     if (xx < 0 || yy < 0 || xx >= width || yy >= height) break;
                     const index = yy * width + xx;
-                    if (excluded?.[index] || !ink[index]) break;
-                    if (isInk(xx + dx, yy + dy) && isInk(xx + 2 * dx, yy + 2 * dy)) {
-                        for (let step = 1; step <= gap; step++) result[start + step * (dx + dy * width)] = 0;
+                    if (!ink[index]) {
+                        if (isInk(xx + dx, yy + dy)) {
+                            for (let gap = 1; gap < step; gap++) result[start + gap * (dx + dy * width)] = 0;
+                        }
                         break;
                     }
+                    if (excluded?.[index]) break;
                 }
             }
         }
@@ -125,24 +127,45 @@ export function optimizeColoringOutline(outline, width, height, excluded) {
     return Uint8Array.from(result, (value) => 255 - value);
 }
 
-export function optimizeStampInk(source, width, height, scalePct, excluded) {
+export function optimizeStampInk(source, width, height, scalePct, { excluded, erased, foreground } = {}) {
     const ink = source.slice();
     if (!isAiOptimized('stamp')) return ink;
     const smallStamp = scalePct <= 80;
     const spotLimit = Math.max(2, Math.round((Math.min(width, height) / (smallStamp ? 210 : 300)) ** 2));
     removeIsolatedInk(ink, width, height, (i) => excluded?.[i] ? 0 : spotLimit);
-    const result = ink.slice();
-    const strokeAxes = [[1, width], [width, 1]];
+
+    const canAddInk = (i) => !excluded?.[i] && !erased?.[i] && (!foreground || foreground[i] >= 128);
+    const strokeAxes = [[1, width], [width, 1], [width + 1, 1], [1 - width, 1]];
+    const connected = ink.slice();
     for (let y = 2; y < height - 2; y++) {
         for (let x = 2; x < width - 2; x++) {
             const i = y * width + x;
-            if (!ink[i] || excluded?.[i]) continue;
-            for (const [normal, along] of strokeAxes) {
-                // Widen the outer edge of a thin line only if there is clearance on this side.
-                if (ink[i - normal] || !ink[i - 2 * normal] || !ink[i + normal]) continue;
-                if (ink[i - normal - along] || ink[i - normal + along]) continue;
-                if (!ink[i + normal - along] || !ink[i + normal + along]) continue;
-                result[i] = 0;
+            if (!ink[i] || !canAddInk(i)) continue;
+            const pinhole = !ink[i - 1] && !ink[i + 1] && !ink[i - width] && !ink[i + width];
+            if (pinhole) {
+                connected[i] = 0;
+                continue;
+            }
+            for (const [along, cross] of strokeAxes) {
+                if (ink[i - along] || ink[i + along] || ink[i - 2 * along] || ink[i + 2 * along]) continue;
+                if ((!ink[i - along - cross] && !ink[i - along + cross]) ||
+                    (!ink[i + along - cross] && !ink[i + along + cross])) continue;
+                connected[i] = 0;
+                break;
+            }
+        }
+    }
+
+    const result = connected.slice();
+    for (let y = 3; y < height - 3; y++) {
+        for (let x = 3; x < width - 3; x++) {
+            const i = y * width + x;
+            if (connected[i] || excluded?.[i]) continue;
+            for (const [along, cross] of strokeAxes) {
+                if (connected[i - along] || connected[i + along] || !connected[i - cross] || !connected[i + cross]) continue;
+                // Preserve clearance between parallel strokes while reinforcing thin lines.
+                if (connected[i - 2 * cross] && connected[i - 3 * cross] && canAddInk(i - cross)) result[i - cross] = 0;
+                if (connected[i + 2 * cross] && connected[i + 3 * cross] && canAddInk(i + cross)) result[i + cross] = 0;
                 break;
             }
         }

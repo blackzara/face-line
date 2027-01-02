@@ -6,17 +6,8 @@ html:has(> body > #appContainer[data-tab="stamp"]) {
     scrollbar-width: none;
 }
 
-.container:is([data-tab="photo"], [data-tab="sketch"], [data-tab="coloring"]) .slide-tab[data-tab="stamp"],
-.container:is([data-tab="engrave"], [data-tab="stamp"]) .slide-tab[data-tab="coloring"] {
-    display: none;
-}
-
 /* 보정 목록과 제어 슬라이더는 같은 탭에서 노출한다. */
 .container[data-show-parts="false"] .adjustment-tools {
-    display: none;
-}
-
-.container:is([data-tab="stamp"], [data-tab="coloring"]) .photo-action-buttons {
     display: none;
 }
 
@@ -25,7 +16,10 @@ html:has(> body > #appContainer[data-tab="stamp"]) {
     display: none;
 }
 
-.container:is([data-tab="photo"], [data-tab="sketch"]):has(#bgRemoveLabel .region-trigger[aria-expanded="true"]) .editor-controls {
+.container:is([data-tab="photo"], [data-tab="sketch"]):has(#bgRemoveLabel .region-trigger[aria-expanded="true"]) .editor-controls,
+.container[data-tab="stamp"]:has(.photo-action-buttons .region-trigger[aria-expanded="true"]) .editor-controls,
+.container[data-tab="coloring"]:has(.photo-action-buttons .region-trigger[aria-expanded="true"])
+    :is(.editor-controls, .coloring-brush-guide, .coloring-eraser-pointer) {
     display: none;
 }
 
@@ -35,7 +29,7 @@ html:has(> body > #appContainer[data-tab="stamp"]) {
 }
 
 .container:not([data-tab="engrave"]) #engraveCustomColors,
-.container:not([data-tab="stamp"]) #stampCustomColors {
+.container:not([data-tab="stamp"]) :is(#stampCustomColors, #stampFillBtn) {
     display: none;
 }
 

@@ -84,7 +84,7 @@ function activeControls(width, height, tab) {
             if (value === defaultValue || effect === 'pupilSharp' || effect === 'mouthWarp') continue;
             if (effect === 'outline' || effect === 'outlineWidth') {
                 const outlines = getEngraveOutlines(part, width, height);
-                if (outlines.length) active.push({ effect, value, outlines });
+                if (outlines.length) active.push({ key, effect, value, outlines });
                 continue;
             }
             const name = getEngraveMaskName(part, key);
@@ -240,7 +240,9 @@ function applyInkControls(ink, gray, width, height, active, excluded, getSourceP
     const dots = active.filter(({ effect }) => effect === 'spots');
     if (dots.length) removeSmallDots(ink, width, height, dots, excluded);
     for (const control of outlines) {
-        applyEngraveOutlines(ink, gray, width, height, control.outlines, control.value / 100, excluded, original, erased);
+        applyEngraveOutlines(ink, gray, width, height, control.outlines, control.value / 100, {
+            excluded, sourcePixels: original, erased, reinforce: control.key === 'personOutline'
+        });
     }
     for (const control of outlineWidths) {
         normalizeEngraveOutlineWidth(ink, width, height, control.outlines, control.value, excluded, original, erased);

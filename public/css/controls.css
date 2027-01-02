@@ -28,10 +28,6 @@
     cursor: default;
 }
 
-.adjustment-tools {
-    --part-button-height: 31px;
-}
-
 .adjustment-tools .nav-tri-btn {
     height: var(--part-button-height);
 }
@@ -39,7 +35,7 @@
 .part-wrap {
     display: flex;
     flex-direction: column;
-    margin-bottom: 6px;
+    margin-bottom: var(--control-row-gap);
 }
 
 .part-bar {
@@ -68,18 +64,23 @@
     gap: 5px;
 }
 
-.part-chip {
+.part-chip,
+.part-mask-toggle,
+.photo-action-buttons > :is(.btn, .bg-remove-chip) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 4px;
     height: var(--part-button-height);
-    padding: 6px 4px;
     border-radius: 8px;
     font-size: 0.78rem;
     font-weight: 700;
-    cursor: pointer;
     white-space: nowrap;
+}
+
+.part-chip {
+    padding: 6px 4px;
+    cursor: pointer;
     overflow: hidden;
 }
 
@@ -98,26 +99,12 @@
 
 .part-mask-toggle {
     flex-shrink: 0;
-    align-self: stretch;
-    white-space: nowrap;
-    padding: 0 9px;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    background: #fff;
-    color: #334155;
-    font-size: 0.78rem;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.part-mask-toggle[aria-pressed="true"] {
-    background: #eff6ff;
-    border-color: #2563eb;
-    color: #2563eb;
+    align-self: center;
+    margin-bottom: var(--control-row-gap);
 }
 
 .part-mask-toggle:disabled {
-    opacity: 0.35;
+    color: var(--muted);
     cursor: default;
 }
 
@@ -279,7 +266,7 @@ input[type="range"] {
 .svg-section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--control-row-gap);
 }
 
 .svg-color-box {
@@ -295,13 +282,13 @@ input[type="range"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
-    gap: 6px;
+    row-gap: var(--control-row-gap);
 }
 
 .container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    gap: var(--panel-gap);
     padding: 0;
     border: 0;
     background: none;
@@ -323,33 +310,29 @@ input[type="range"] {
     scroll-snap-stop: always;
 }
 
-.container[data-tab="engrave"] .ink-tools {
-    display: grid;
-    gap: 3px;
-    padding-block: 5px 23px;
+.container[data-tab="engrave"][data-slide-controls] .editor-controls {
+    grid-auto-rows: minmax(100%, max-content);
 }
 
-.ink-toolbar {
-    gap: 3px;
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .ink-tools {
+    display: grid;
+    min-height: var(--standard-control-panel-height);
+    align-content: center;
+    row-gap: var(--control-row-gap);
+    padding-block: 8px 22px;
 }
 
 .ink-toolbar > .coloring-history {
     justify-self: center;
 }
 
-.container[data-tab="stamp"] .ink-tools {
-    display: contents;
-}
-
-.container[data-tab="stamp"][data-slide-controls] .ink-tools {
-    display: grid;
-    align-content: center;
-    gap: 4px;
-    padding-bottom: 24px;
+#stampFillBtn {
+    min-height: 32px;
+    padding: 4px 8px;
 }
 
 .container[data-tab="engrave"] :where(.ink-tools, .engrave-adjustment-page),
-.container[data-tab="stamp"] :where(.ink-toolbar, #eraserSection, #svgSection) {
+.container[data-tab="stamp"] :where(.ink-tools, #svgSection) {
     margin: 0;
     padding: var(--ink-panel-padding, 12px);
     border: 0;
@@ -368,7 +351,7 @@ input[type="range"] {
 
 .container[data-tab="engrave"] .engrave-adjustment-page {
     display: block;
-    padding-block: 30px 6px;
+    padding-block: 24px 6px;
 }
 
 .container[data-tab="engrave"][data-slide-controls] :is(.engrave-panel-next, .engrave-panel-prev),
@@ -388,18 +371,6 @@ input[type="range"] {
 
 .control-panel-prev {
     top: 3px;
-}
-
-.container[data-tab="stamp"] .ink-toolbar {
-    padding-block: 8px;
-}
-
-.container[data-tab="stamp"] #eraserSection {
-    padding-block: 6px;
-}
-
-.container[data-tab="stamp"][data-slide-controls] :is(.ink-toolbar, #eraserSection) {
-    padding-block: 0;
 }
 
 .container[data-tab="stamp"] #svgSection {
@@ -426,14 +397,18 @@ input[type="range"] {
     padding-block: 2px;
 }
 
-.container[data-tab="engrave"] .eraser-section {
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .eraser-section {
     margin: 0;
 }
 
-.container:is([data-tab="photo"], [data-tab="sketch"]) .editor-controls,
-.container[data-tab="engrave"] :is(.ink-tools, .engrave-adjustment-page) {
+.container:is([data-tab="photo"], [data-tab="sketch"], [data-tab="coloring"]) .editor-controls,
+.container[data-tab="engrave"] .engrave-adjustment-page {
     min-height: var(--control-panel-height);
     align-content: center;
+}
+
+.container:is([data-tab="photo"], [data-tab="sketch"]) .editor-controls {
+    padding-block: var(--editor-panel-padding-block);
 }
 
 .container:is([data-tab="engrave"], [data-tab="stamp"]) .eraser-box {
@@ -444,7 +419,6 @@ input[type="range"] {
 @media (max-height: 700px) {
     .container:is([data-tab="engrave"], [data-tab="stamp"]) .editor-controls {
         --ink-panel-padding: 5px 8px;
-        gap: 4px;
     }
 }
 
@@ -465,10 +439,6 @@ input[type="range"] {
 
 .coloring-swatches {
     display: contents;
-}
-
-.coloring-palette {
-    margin-bottom: 18px;
 }
 
 .coloring-palette > .coloring-history {
@@ -499,8 +469,7 @@ input[type="range"] {
     cursor: default;
 }
 
-.coloring-history-btn svg,
-.eraser-toggle-btn svg {
+.coloring-history-btn svg {
     width: 18px;
     height: 18px;
     fill: none;
@@ -511,9 +480,15 @@ input[type="range"] {
 }
 
 .editor-controls {
+    --standard-control-panel-height: 184px;
     --control-panel-height: 150px;
-    --tool-button-width: 58px;
-    --tool-button-height: 56px;
+    --control-row-gap: 8px;
+    --tool-button-width: 48px;
+    --tool-button-height: 46px;
+}
+
+.container:is([data-tab="photo"], [data-tab="sketch"], [data-tab="coloring"], [data-tab="engrave"]) .editor-controls {
+    --control-panel-height: var(--standard-control-panel-height);
 }
 
 .container[data-tab="coloring"] .editor-controls {
@@ -521,8 +496,11 @@ input[type="range"] {
     --tool-button-height: 78px;
     --coloring-control-gap: 8px;
     --coloring-slider-columns: 4.4em minmax(0, 1fr) 3.5em;
-    min-height: calc(var(--control-panel-height) + var(--action-panel-height) + var(--panel-gap));
-    align-content: start;
+    padding-block: var(--editor-panel-padding-block);
+}
+
+.coloring-palette {
+    margin-bottom: var(--control-row-gap);
 }
 
 @media (max-width: 360px) {
@@ -537,8 +515,7 @@ input[type="range"] {
     grid-template-columns: var(--tool-button-width) minmax(0, 1fr);
     grid-template-rows: repeat(2, minmax(28px, auto));
     align-items: center;
-    gap: 12px;
-    margin-bottom: 6px;
+    gap: var(--control-row-gap) 12px;
     font-size: 0.75rem;
     font-weight: 700;
     color: #334155;
@@ -548,6 +525,7 @@ input[type="range"] {
     display: grid;
     grid-template-columns: var(--coloring-slider-columns);
     align-items: center;
+    align-self: stretch;
     gap: var(--coloring-control-gap);
     white-space: nowrap;
 }
@@ -624,7 +602,7 @@ input[type="range"] {
 }
 
 .coloring-tool-picker svg,
-.container[data-tab="stamp"] .eraser-toggle-btn svg {
+.eraser-toggle-btn svg {
     width: 19px;
     height: 19px;
     fill: none;
@@ -775,7 +753,7 @@ input[type="color"] {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--control-row-gap);
     padding-top: 6px;
     border-top: 1px dashed var(--border);
     width: 100%;
@@ -794,7 +772,7 @@ input[type="color"] {
     padding: 6px 10px;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--control-row-gap);
     cursor: pointer;
     transition: all 0.15s;
 }
@@ -822,14 +800,13 @@ input[type="color"] {
 
 .stamp-border-main {
     --stamp-border-control-height: 20px;
-    --stamp-border-row-gap: 4px;
     display: grid;
     grid-template-columns: minmax(60px, max-content) minmax(0, 1fr) auto;
 }
 
 .stamp-border-sliders {
     display: grid;
-    gap: var(--stamp-border-row-gap);
+    row-gap: var(--control-row-gap);
     min-width: 0;
 }
 
@@ -854,7 +831,7 @@ input[type="color"] {
     display: grid;
     grid-template-columns: auto auto;
     grid-template-rows: repeat(2, var(--stamp-border-control-height));
-    gap: var(--stamp-border-row-gap) 10px;
+    gap: var(--control-row-gap) 10px;
 }
 
 .stamp-border-main .stamp-del-btn {
@@ -1134,11 +1111,6 @@ input[type="color"] {
     box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3);
 }
 
-.container[data-tab="stamp"] .eraser-toggle-btn {
+.container:is([data-tab="engrave"], [data-tab="stamp"]) .eraser-toggle-btn {
     border-radius: 8px;
-}
-
-.container[data-tab="engrave"] .eraser-toggle-btn svg {
-    width: 26px;
-    height: 26px;
 }

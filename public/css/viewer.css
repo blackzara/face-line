@@ -92,8 +92,7 @@
     border-radius: 3px;
 }
 
-.slide-tab-modes[data-mode="sketch"] [data-mode="sketch"],
-.slide-tab-modes[data-mode="engrave"] [data-mode="engrave"] {
+.slide-tab-modes [data-mode].active-mode {
     background: #dbeafe;
     color: var(--accent);
 }
@@ -137,24 +136,36 @@
 }
 
 .preview-mode-buttons button[aria-pressed="true"],
-:is(.region-editor-tools, .region-editor-header) > button[aria-pressed="true"],
-.bg-remove-chip.active,
-.bg-remove-chip:has(.region-trigger[aria-expanded="true"]) {
+:is(.region-editor-tools, .region-editor-header) > button[aria-pressed="true"] {
     background: #eff6ff;
     border-color: var(--accent);
     color: var(--accent);
 }
 
 .preview-mode-buttons button:disabled,
+.photo-action-buttons > .btn:disabled,
+.part-mask-toggle:disabled,
 :is(.region-editor-tools, .region-editor-header) > button:disabled,
 .bg-remove-chip:has(.region-trigger:disabled) {
     background: var(--control-disabled-bg);
 }
 
+.photo-preview-area {
+    height: calc(var(--photo-preview-height, max(280px, 56vh)) + 2px);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
 .slider-viewport {
     --image-view-height: max(280px, 56vh);
     position: relative;
-    width: 100%;
+    width: var(--preview-paper-width, 100%);
+    max-width: 100%;
+    margin-inline: auto;
     overflow: hidden;
     border-radius: 10px;
     border: 1px solid var(--border);
@@ -236,16 +247,34 @@
     font-size: 0.875rem;
 }
 
+.preview-watermark:not([hidden]) {
+    position: absolute;
+    left: 50%;
+    bottom: 1%;
+    transform: translateX(-50%);
+    z-index: 1;
+    height: auto;
+    opacity: 0.7;
+    pointer-events: none;
+}
+
 .slider-track {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
 }
 
 .slide-item {
-    flex: 0 0 100%;
+    grid-area: 1 / 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+    overflow: clip;
+}
+
+.slider-track > .slide-item:not([data-active-slide]) {
+    visibility: hidden;
 }
 
 .canvas-wrap {
@@ -314,6 +343,11 @@ canvas {
         margin-inline: -5px;
     }
 
+    .slide-tabs {
+        gap: 1px;
+        padding-inline: 2px;
+    }
+
     .slide-header > .file-upload-btn {
         padding-inline: 6px;
     }
@@ -361,8 +395,13 @@ canvas {
     justify-content: center;
     flex-wrap: wrap;
     gap: 4px;
-    min-height: var(--action-panel-height);
-    padding-block: 8px;
+    padding-block: var(--editor-panel-padding-block);
+}
+
+.part-mask-toggle,
+.photo-action-buttons > :is(.btn, .bg-remove-chip) {
+    width: auto;
+    padding: 0 6px;
 }
 
 .image-dimensions-row {
@@ -377,9 +416,7 @@ canvas {
 }
 
 #coloringRefreshBtn,
-.image-dimensions-values > .btn,
-.photo-action-buttons > .btn,
-.photo-action-buttons > .bg-remove-chip {
+.image-dimensions-values > .btn {
     width: auto;
     height: 24px;
     min-height: 24px;
@@ -391,16 +428,18 @@ canvas {
 
 @media (max-width: 360px) {
     .photo-action-buttons {
-        padding-inline: 8px;
+        gap: 2px;
+        padding-inline: 4px;
     }
 
+    .part-mask-toggle,
     .photo-action-buttons > :is(.btn, .bg-remove-chip) {
-        padding-inline: 4px;
+        padding-inline: 3px;
     }
 }
 
 #coloringRefreshBtn {
-    margin-bottom: 8px;
+    margin-bottom: var(--control-row-gap);
 }
 
 .image-dimensions-values > .unit-toggle-btn {
@@ -431,7 +470,7 @@ canvas {
 }
 
 .dim-input {
-    width: 38px;
+    width: max(38px, 6ch);
     border: none;
     background: transparent;
     color: #1e293b;
@@ -494,6 +533,83 @@ canvas {
     max-height: 100%;
 }
 
+.container[data-has-photo="true"] .canvas-wrap > canvas:first-child {
+    max-width: 95%;
+    max-height: 95%;
+}
+
+.container[data-tab="stamp"][data-stamp-fill] #stampCanvas {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.container[data-tab="stamp"][data-stamp-fill] .slider-viewport {
+    cursor: default;
+    touch-action: pan-y;
+}
+
+.container[data-has-photo="true"] .slide-item:not([data-worksheet]) .canvas-wrap > canvas:first-child:not(#stampCanvas) {
+    max-height: min(95%, calc(100% - 2 * var(--preview-watermark-space, 0px)));
+}
+
+.slide-item[data-worksheet] {
+    position: relative;
+    container-type: inline-size;
+    --worksheet-width: min(100cqw, calc(var(--image-view-height) * var(--worksheet-ratio)));
+    --worksheet-content-height: calc(1 - 52 / var(--worksheet-paper-height));
+}
+
+.slide-item[data-worksheet="portrait"] {
+    --worksheet-ratio: 210 / 297;
+    --worksheet-paper-height: 297;
+}
+
+.slide-item[data-worksheet="landscape"] {
+    --worksheet-ratio: 297 / 210;
+    --worksheet-paper-height: 210;
+}
+
+.slide-item[data-worksheet] > .canvas-wrap > canvas:first-child {
+    max-width: calc(var(--worksheet-width) * 0.9);
+    max-height: calc(var(--worksheet-width) / (var(--worksheet-ratio)) * var(--worksheet-content-height));
+}
+
+.worksheet-overlay:not([hidden]) {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    margin: auto;
+    width: var(--worksheet-width);
+    height: calc(var(--worksheet-width) / (var(--worksheet-ratio)));
+    pointer-events: none;
+}
+
+.worksheet-watermark {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.worksheet-reference:not([hidden]) {
+    position: absolute;
+    display: block;
+    outline: 1px solid #94a3b8;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: grab;
+}
+
+.worksheet-reference:focus-visible,
+.worksheet-reference[data-dragging] {
+    outline: 2px solid var(--accent);
+}
+
+.worksheet-original {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+}
+
 .canvas-vector-preview {
     position: absolute;
     inset: 0;
@@ -541,6 +657,7 @@ canvas {
     align-self: stretch;
     padding: 0;
     border: 0;
+    font: inherit;
     color: inherit;
     background: transparent;
     cursor: pointer;
